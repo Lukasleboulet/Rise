@@ -34,11 +34,9 @@ Le compte dont l'e-mail figure dans `ADMIN_EMAILS` voit un onglet **Coach** :
 - **Statistiques du test** et **Contact**.
 
 ## Lancer en local
-```
-cd rise
-node server.js
-```
-Puis ouvrez http://localhost:3000. Le premier compte créé devient coach si `ADMIN_EMAILS` est vide. Les paiements sont simulés tant que Stripe n'est pas configuré.
+**Sur Windows** : installez [Node.js](https://nodejs.org) (version LTS), puis double-cliquez **`LANCER.bat`**. Le site s'ouvre sur http://localhost:3000.
+
+**Sur Mac ou Linux** : dans un terminal, lancez `node server.js` depuis ce dossier, puis ouvrez http://localhost:3000. Le premier compte créé devient coach si `ADMIN_EMAILS` est vide. Les paiements sont simulés tant que Stripe n'est pas configuré.
 
 ## Mettre en ligne
 L'application mobile a besoin d'un **serveur en ligne en permanence, à adresse fixe et en HTTPS**, par exemple `https://app.riseselfesteem.com`.
