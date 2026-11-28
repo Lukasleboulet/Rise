@@ -391,7 +391,11 @@ route('POST', '/api/program', needUser(async ({ user, body }) => {
 }));
 
 // ----- Test RISE (public, anonyme) -----
-route('GET', '/api/test', async () => [200, { questions: C.TEST.map((q) => ({ en: q.en, fr: q.fr })), likert: C.LIKERT, demographics: C.DEMOGRAPHICS }]);
+route('GET', '/api/test', async () => [200, {
+  questions: C.TEST.map((q) => ({ en: q.en, fr: q.fr, dim: q.dim })), likert: C.LIKERT, demographics: C.DEMOGRAPHICS,
+  dimensions: Object.fromEntries(Object.entries(C.DIMENSIONS).map(([k, d]) => [k, { en: d.en, fr: d.fr, icon: d.icon, tip: d.tip }])),
+  bands: C.TEST_BANDS.map((b) => ({ key: b.key, max: b.max, en: b.en, fr: b.fr })),
+}]);
 
 route('POST', '/api/test', async ({ user, body, ip }) => {
   if (rateLimited(`test:${ip}`, 30)) return [429, { error: 'too_many_attempts' }];

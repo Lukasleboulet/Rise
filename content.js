@@ -40,6 +40,23 @@ const PLANS = {
 };
 
 // ---------- Test RISE (40 questions, échelle de Likert à 5 points) ----------
+// Les 4 dimensions servent à détailler le résultat (regroupement indicatif, à valider par Dr Nassif).
+const DIMENSIONS = {
+  worth: { en: 'Self-worth', fr: 'Valeur personnelle', icon: '💎',
+    tip: { en: 'How you value yourself, regardless of results.', fr: 'La valeur que vous vous accordez, indépendamment des résultats.' },
+    items: [1, 5, 6, 10, 13, 15, 18, 19, 29, 30, 32, 33, 37, 40] },
+  social: { en: 'Social confidence', fr: 'Aisance sociale', icon: '🤝',
+    tip: { en: 'How comfortable you feel with others and in groups.', fr: 'Votre aisance avec les autres et en groupe.' },
+    items: [4, 8, 12, 20, 22, 23, 27, 31] },
+  approval: { en: 'Freedom from others’ judgement', fr: 'Liberté face au regard des autres', icon: '🪞',
+    tip: { en: 'How much others’ opinion and approval weigh on you.', fr: 'Le poids de l’opinion et de l’approbation des autres.' },
+    items: [2, 3, 7, 9, 17, 26, 28, 34, 35, 38, 39] },
+  resilience: { en: 'Resilience', fr: 'Résilience', icon: '🌱',
+    tip: { en: 'How you deal with mistakes, criticism and worries.', fr: 'Votre façon de vivre les erreurs, les critiques et les inquiétudes.' },
+    items: [11, 14, 16, 21, 24, 25, 36] },
+};
+const dimOf = (n) => Object.keys(DIMENSIONS).find((k) => DIMENSIONS[k].items.includes(n));
+
 // positive = true : énoncé positif (Tout à fait d'accord = 5 points).
 // positive = false : énoncé négatif, score inversé.
 // ⚠️ Clé de cotation et seuils reconstitués à partir du questionnaire public :
@@ -85,7 +102,7 @@ const TEST = [
   [false, 'I worry about whether other people like to be with me.', 'Je me demande avec inquiétude si les autres aiment être avec moi.'],
   [false, 'Others can perceive that I have difficulties in my life.', 'Les autres peuvent percevoir que j’ai des difficultés dans ma vie.'],
   [true, 'On the whole I am satisfied with myself.', 'Dans l’ensemble, je suis satisfait·e de moi.'],
-].map(([positive, en, fr]) => ({ positive, en, fr }));
+].map(([positive, en, fr], i) => ({ positive, en, fr, dim: dimOf(i + 1) }));
 
 const LIKERT = {
   en: ['Strongly Disagree', 'Disagree', 'Neutral', 'Agree', 'Strongly Agree'],
@@ -121,7 +138,12 @@ function scoreTest(answers) {
   }
   const percent = Math.round(((raw - 40) / 160) * 100);
   const band = TEST_BANDS.find((b) => percent <= b.max);
-  return { raw, percent, level: band.key };
+  const dims = {};
+  for (const [k, d] of Object.entries(DIMENSIONS)) {
+    const sum = d.items.reduce((s, n) => s + (TEST[n - 1].positive ? answers[n - 1] : 6 - answers[n - 1]), 0);
+    dims[k] = Math.round(((sum - d.items.length) / (4 * d.items.length)) * 100);
+  }
+  return { raw, percent, level: band.key, dims };
 }
 
 const DEMOGRAPHICS = {
@@ -206,4 +228,4 @@ const FAQ = [
     a: { en: 'Use the contact form or write to info@riseselfesteem.com.', fr: 'Utilisez le formulaire de contact ou écrivez à info@riseselfesteem.com.' } },
 ];
 
-module.exports = { PLANS, TEST, LIKERT, TEST_BANDS, scoreTest, DEMOGRAPHICS, PROGRAM, FREE_PROGRAM_DAYS, AFFIRMATIONS, FAQ };
+module.exports = { PLANS, DIMENSIONS, TEST, LIKERT, TEST_BANDS, scoreTest, DEMOGRAPHICS, PROGRAM, FREE_PROGRAM_DAYS, AFFIRMATIONS, FAQ };

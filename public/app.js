@@ -307,65 +307,196 @@ function pageContact() {
 async function pageTest() {
   let data;
   try { data = await api('/api/test'); } catch (e) { return toast(e.message); }
+  document.body.classList.add('test-mode');
   const total = data.questions.length;
-  const answers = store.json('testDraft', []);
+  const likert = data.likert[state.lang];
+  let answers = store.json('testDraft', []);
+  const demo = {};
   let i = 0;
-  $view.innerHTML = `<section class="card narrow test-intro"><h1>${t('test_title')}</h1><p>${t('test_intro')}</p>
-    <ul class="likert-legend">${data.likert[state.lang].map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
-    <button class="btn accent" id="startTest">${t('test_start')}</button></section>`;
-  document.getElementById('startTest').onclick = () => { i = Math.min(answers.filter(Boolean).length, total - 1); question(); };
+  let busy = false;
 
-  function question() {
-    if (i >= total) return extra();
-    const q = data.questions[i];
-    $view.innerHTML = `<section class="card narrow test-q">
-      <div class="progress-head"><span class="small muted">${t('test_progress', { n: i + 1, t: total })}</span><span class="small muted">${Math.round((i / total) * 100)}%</span></div>
-      <div class="bar-track"><div class="bar-fill" style="width:${(i / total) * 100}%"></div></div>
-      <h2 class="statement">${esc(q[state.lang])}</h2>
-      <div class="choices">${data.likert[state.lang].map((l, j) => `<button class="choice ${answers[i] === j + 1 ? 'on' : ''}" data-v="${j + 1}">${esc(l)}</button>`).join('')}</div>
-      ${i > 0 ? `<button class="linkbtn" id="prev">← ${t('test_prev')}</button>` : ''}
+  const answered = () => answers.filter(Boolean).length;
+  const saveDraft = () => store.set('testDraft', JSON.stringify(answers));
+  const keyHandler = (ev) => {
+    if (!document.querySelector('.tq')) return document.removeEventListener('keydown', keyHandler);
+    if (ev.target.closest('input, textarea, select')) return;
+    if (/^[1-5]$/.test(ev.key)) pick(Number(ev.key));
+    else if (ev.key === 'ArrowLeft' || ev.key === 'Backspace') back();
+    else if (ev.key === 'ArrowRight' && answers[i]) next();
+  };
+
+  intro();
+
+  function intro() {
+    const resume = answered() > 0 && answered() < total;
+    $view.innerHTML = `<section class="tintro">
+      <p class="eyebrow">RISE® · Rapid Improvement Self-Esteem</p>
+      <h1>${t('test_title')}</h1>
+      <p class="lead">${t('test_intro')}</p>
+      <div class="tchips">
+        <span><b>40</b> ${t('test_chip_q')}</span><span><b>~7</b> ${t('test_chip_min')}</span><span><b>100%</b> ${t('test_chip_anon')}</span>
+      </div>
+      <ul class="tget">
+        <li>🎯 ${t('test_get_score')}</li>
+        <li>🧭 ${t('test_get_dims')}</li>
+        <li>🌱 ${t('test_get_advice')}</li>
+      </ul>
+      <div class="tintro-cta">
+        ${resume
+          ? `<button class="btn accent big" id="resume">${t('test_resume', { n: answered() + 1 })}</button><button class="btn ghost light" id="restart">${t('test_restart')}</button>`
+          : `<button class="btn accent big" id="start">${t('test_start')} →</button>`}
+      </div>
+      <p class="small faint">${t('test_disclaimer')}</p>
     </section>`;
-    $view.querySelectorAll('.choice').forEach((b) => b.onclick = () => {
-      answers[i] = Number(b.dataset.v);
-      store.set('testDraft', JSON.stringify(answers));
-      i++;
-      question();
-    });
-    const prev = document.getElementById('prev');
-    if (prev) prev.onclick = () => { i--; question(); };
+    const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+    on('start', () => { i = 0; question(); });
+    on('resume', () => { i = Math.min(answers.findIndex((a) => !a) === -1 ? answered() : answers.findIndex((a) => !a), total - 1); question(); });
+    on('restart', () => { answers = []; saveDraft(); i = 0; question(); });
+    document.addEventListener('keydown', keyHandler);
   }
 
+  function question(dir = 'next') {
+    if (i >= total) return extra();
+    const q = data.questions[i];
+    const dim = data.dimensions[q.dim];
+    const pct = (answered() / total) * 100;
+    $view.innerHTML = `<section class="tq">
+      <div class="tq-top">
+        <button class="iconbtn" id="tqBack" aria-label="${t('test_prev')}" ${i === 0 ? 'disabled' : ''}>←</button>
+        <div class="tq-progress"><div class="tq-bar"><div style="width:${pct}%"></div></div><span>${i + 1} / ${total}</span></div>
+        <button class="iconbtn" id="tqQuit" aria-label="${t('test_quit')}">✕</button>
+      </div>
+      <div class="tq-card ${dir}">
+        <span class="tq-dim">${dim.icon} ${esc(L(dim))}</span>
+        <h2 class="tq-statement">${esc(q[state.lang])}</h2>
+        <div class="likert" role="radiogroup" aria-label="${esc(q[state.lang])}">
+          ${likert.map((l, j) => `<button class="lk lk${j + 1} ${answers[i] === j + 1 ? 'on' : ''}" role="radio" aria-checked="${answers[i] === j + 1}" data-v="${j + 1}" title="${esc(l)}"><span class="lk-dot"></span><span class="lk-label">${esc(l)}</span></button>`).join('')}
+        </div>
+        <div class="likert-ends"><span>${esc(likert[0])}</span><span>${esc(likert[4])}</span></div>
+        <p class="tq-picked" id="picked">${answers[i] ? esc(likert[answers[i] - 1]) : '&nbsp;'}</p>
+      </div>
+      <p class="tq-hint small faint">${t('test_hint')}</p>
+    </section>`;
+    $view.querySelectorAll('.lk').forEach((b) => {
+      b.onclick = () => pick(Number(b.dataset.v));
+      b.onmouseenter = () => { document.getElementById('picked').textContent = b.title; };
+      b.onmouseleave = () => { document.getElementById('picked').innerHTML = answers[i] ? esc(likert[answers[i] - 1]) : '&nbsp;'; };
+    });
+    document.getElementById('tqBack').onclick = back;
+    document.getElementById('tqQuit').onclick = () => { document.body.classList.remove('test-mode'); intro(); document.body.classList.add('test-mode'); };
+  }
+
+  function pick(v) {
+    if (busy || !document.querySelector('.tq')) return;
+    busy = true;
+    answers[i] = v;
+    saveDraft();
+    $view.querySelectorAll('.lk').forEach((b) => { const on = Number(b.dataset.v) === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+    document.getElementById('picked').textContent = likert[v - 1];
+    const milestone = { 10: 'test_m1', 20: 'test_m2', 30: 'test_m3' }[i + 1];
+    setTimeout(() => {
+      busy = false;
+      if (milestone && answered() === i + 1) toast(t(milestone));
+      next();
+    }, 260);
+  }
+  function next() { i++; question('next'); }
+  function back() { if (i > 0) { i--; question('prev'); } }
+
   function extra() {
-    const opt = (k, list, labels) => `<label for="d_${k}">${t(k)}</label><select id="d_${k}"><option value="">${t('select')}</option>${list.map((v) => `<option value="${v}">${esc(labels ? t(labels + v) : v)}</option>`).join('')}</select>`;
-    $view.innerHTML = `<form class="card narrow" id="ex"><h2>${t('test_extra')}</h2><p class="muted small">${t('test_extra_text')}</p>
-      ${opt('gender', data.demographics.gender, 'g_')}${opt('age', data.demographics.age)}${opt('education', data.demographics.education, 'e_')}
-      <p class="error" id="terr"></p>
-      <div class="row-between"><button type="button" class="linkbtn" id="back">← ${t('test_prev')}</button><button class="btn accent">${t('test_score_btn')}</button></div></form>`;
-    document.getElementById('back').onclick = () => { i = total - 1; question(); };
-    document.getElementById('ex').onsubmit = async (ev) => {
-      ev.preventDefault();
-      const v = (k) => document.getElementById('d_' + k).value || null;
+    const chips = (k, list, prefix) => `<div class="tx-group"><p class="tx-label">${t(k)}</p><div class="tx-chips">${list.map((v) =>
+      `<button type="button" class="chip ${demo[k] === v ? 'on' : ''}" data-k="${k}" data-v="${v}">${esc(prefix ? t(prefix + v) : v.replace('<', '< ').replace('>', '> '))}</button>`).join('')}</div></div>`;
+    $view.innerHTML = `<section class="tq tx">
+      <div class="tq-top"><button class="iconbtn" id="tqBack" aria-label="${t('test_prev')}">←</button>
+        <div class="tq-progress"><div class="tq-bar"><div style="width:100%"></div></div><span>✓</span></div><span></span></div>
+      <div class="tq-card next">
+        <h2>${t('test_almost')}</h2>
+        <p class="faint">${t('test_extra_text')}</p>
+        ${chips('gender', data.demographics.gender, 'g_')}${chips('age', data.demographics.age)}${chips('education', data.demographics.education, 'e_')}
+        <p class="error" id="terr"></p>
+        <div class="tx-cta"><button class="btn accent big" id="score">${t('test_score_btn')}</button></div>
+      </div>
+    </section>`;
+    $view.querySelectorAll('.chip').forEach((c) => c.onclick = () => {
+      demo[c.dataset.k] = demo[c.dataset.k] === c.dataset.v ? null : c.dataset.v;
+      $view.querySelectorAll(`.chip[data-k="${c.dataset.k}"]`).forEach((x) => x.classList.toggle('on', x.dataset.v === demo[c.dataset.k]));
+    });
+    document.getElementById('tqBack').onclick = () => { i = total - 1; question('prev'); };
+    document.getElementById('score').onclick = async (ev) => {
+      ev.target.disabled = true;
       try {
-        const r = await api('/api/test', { answers, lang: state.lang, demographics: { gender: v('gender'), age: v('age'), education: v('education') } });
+        const r = await api('/api/test', { answers, lang: state.lang, demographics: demo });
         store.set('testDraft', null);
         if (!state.user) store.set('pendingTests', JSON.stringify([...store.json('pendingTests', []), r.id].slice(-5)));
         result(r);
-      } catch (e) { document.getElementById('terr').textContent = e.message; }
+      } catch (e) { document.getElementById('terr').textContent = e.message; ev.target.disabled = false; }
     };
   }
 
   function result(r) {
-    $view.innerHTML = `<section class="card narrow center result">
-      <p class="eyebrow">${t('test_your_score')}</p>
-      <div class="score-ring" style="--p:${r.percent}"><span>${r.percent}<small>%</small></span></div>
-      <h2>${esc(L(r.label))}</h2>
-      <p>${esc(L(r.text))}</p>
-      ${state.user
-        ? `<p class="small muted">${t('test_saved')}</p><a class="btn accent" href="#/app?t=program">${t('test_next_step')}</a>`
-        : `<p class="small">${t('test_save')}</p><a class="btn accent" href="#/signup">${t('signup_btn')}</a>`}
-      <p><button class="linkbtn" id="retake">${t('test_retake')}</button></p>
+    document.body.classList.remove('test-mode');
+    const dims = Object.entries(r.dims).map(([k, v]) => ({ k, v, ...data.dimensions[k] }));
+    const best = [...dims].sort((a, b) => b.v - a.v)[0];
+    const focus = [...dims].sort((a, b) => a.v - b.v)[0];
+    const levelColor = { low: 'var(--danger)', average: 'var(--warn)', high: 'var(--ok)' }[r.level];
+    $view.innerHTML = `<section class="tres">
+      <div class="card tres-main">
+        <p class="eyebrow">${t('test_your_score')}</p>
+        <div class="score-ring" style="--p:0;--c:${levelColor}"><span><b id="scoreNum">0</b><small>%</small></span></div>
+        <h2>${esc(L(r.label))}</h2>
+        <div class="scale">
+          <div class="scale-track">${data.bands.map((b, j) => `<span class="seg ${b.key}" style="flex:${b.max - (j ? data.bands[j - 1].max : -1)}"></span>`).join('')}</div>
+          <span class="scale-marker" style="left:${r.percent}%"></span>
+          <div class="scale-labels">${data.bands.map((b) => `<span class="${b.key === r.level ? 'on' : ''}">${t('level_' + b.key)}</span>`).join('')}</div>
+        </div>
+        <p class="tres-text">${esc(L(r.text))}</p>
+      </div>
+
+      <div class="card">
+        <h3>${t('test_dims_title')}</h3>
+        <div class="dims">${dims.map((d) => `<div class="dim">
+          <div class="dim-head"><span>${d.icon} <strong>${esc(L(d))}</strong></span><span class="dim-val">${d.v}%</span></div>
+          <div class="bar-track"><div class="bar-fill" data-w="${d.v}" style="width:0"></div></div>
+          <p class="small muted">${esc(L(d.tip))}</p></div>`).join('')}</div>
+        <div class="dim-summary">
+          <div><span class="small muted">${t('test_strength')}</span><strong>${best.icon} ${esc(L(best))}</strong></div>
+          <div><span class="small muted">${t('test_focus')}</span><strong>${focus.icon} ${esc(L(focus))}</strong></div>
+        </div>
+        <p class="small faint">${t('test_dims_note')}</p>
+      </div>
+
+      <div class="card tres-next">
+        ${state.user
+          ? `<p>${t('test_saved')}</p><a class="btn accent" href="#/app?t=program">${t('test_next_step')}</a>`
+          : `<h3>${t('test_keep_title')}</h3><p class="muted">${t('test_save')}</p><a class="btn accent" href="#/signup">${t('signup_btn')}</a>`}
+        <div class="row">
+          <button class="btn ghost small" id="share">↗ ${t('test_share')}</button>
+          <button class="btn ghost small" id="retake">↺ ${t('test_retake')}</button>
+        </div>
+      </div>
     </section>`;
-    document.getElementById('retake').onclick = () => { answers.length = 0; i = 0; question(); };
+    // Animations : compteur, anneau, barres
+    const ring = $view.querySelector('.score-ring');
+    const num = document.getElementById('scoreNum');
+    const t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / 1100);
+      const v = Math.round(r.percent * (1 - Math.pow(1 - k, 3)));
+      num.textContent = v;
+      ring.style.setProperty('--p', v);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    setTimeout(() => $view.querySelectorAll('.bar-fill[data-w]').forEach((b) => { b.style.width = b.dataset.w + '%'; }), 200);
+    document.getElementById('retake').onclick = () => { answers = []; saveDraft(); i = 0; document.body.classList.add('test-mode'); question(); };
+    document.getElementById('share').onclick = async () => {
+      const url = 'https://riseselfesteem.com/';
+      const text = t('test_share_text', { p: r.percent, l: L(r.label) });
+      try {
+        if (navigator.share) await navigator.share({ title: 'RISE Self-Esteem', text, url });
+        else { await navigator.clipboard.writeText(`${text} ${url}`); toast(t('test_copied')); }
+      } catch {}
+    };
   }
 }
 
@@ -899,7 +1030,7 @@ async function render() {
   if (path === '/account' && params.get('payment') === 'ok') {
     try { setUser((await api('/api/me')).user); } catch {}
   }
-  document.body.classList.remove('home');
+  document.body.classList.remove('home', 'test-mode');
   renderChrome();
   if (path !== 'download') window.scrollTo(0, 0);
   const pages = {
