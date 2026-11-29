@@ -201,6 +201,16 @@ async function pageHome() {
     </div>
   </section>
 
+  <section class="section video-section">
+    <h2 class="center">${t('video_title')}</h2>
+    <div class="video" id="video">
+      <button class="video-facade" id="playVideo" aria-label="${t('video_play')}">
+        <img src="https://i.ytimg.com/vi/7GDYE3_c6iI/hqdefault.jpg" alt="" loading="lazy">
+        <span class="video-play">▶</span>
+      </button>
+    </div>
+  </section>
+
   <section class="section band">
     <div class="split">
       <img src="img/dumbbell.webp" alt="" width="260" height="293" loading="lazy">
@@ -249,6 +259,10 @@ async function pageHome() {
       <div class="row"><input type="email" required placeholder="${t('news_placeholder')}" id="newsEmail" aria-label="${t('news_placeholder')}"><button class="btn accent">${t('news_btn')}</button></div>
     </form>
   </section>`;
+  // Vidéo : chargée seulement au clic (pas de cookies YouTube avant)
+  document.getElementById('playVideo').onclick = () => {
+    document.getElementById('video').innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/7GDYE3_c6iI?autoplay=1&rel=0" title="RISE Self-Esteem" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>';
+  };
   document.getElementById('news').onsubmit = async (ev) => {
     ev.preventDefault();
     try { await api('/api/newsletter', { email: document.getElementById('newsEmail').value, lang: state.lang }); toast(t('news_ok')); ev.target.reset(); }
