@@ -172,22 +172,28 @@ const storeBadges = () => NATIVE ? '' : `<div class="badges">
 // ---------- Accueil ----------
 async function pageHome() {
   document.body.classList.add('home');
+  const getStarted = state.user ? '#/app' : '#/test';
   $view.innerHTML = `
   <section class="hero">
-    <div class="hero-inner">
-      <div>
-        <h1>${t('hero_title')}</h1>
-        <p class="lead">${t('hero_sub')}</p>
-        <div class="cta">
-          <a class="btn accent" href="#/test">${t('hero_cta_test')}</a>
-          ${NATIVE ? `<a class="btn ghost light" href="#/${state.user ? 'app' : 'signup'}">${t('hero_cta_start')}</a>` : `<a class="btn ghost light" href="#download">${t('hero_cta_app')}</a>`}
-        </div>
+    <div class="hero-inner solo">
+      <img class="hero-logo" src="img/logo-light.webp" alt="RISE — Rapid Improvement Self-Esteem" width="160" height="150">
+      <h1>${t('hero_title')}</h1>
+      <p class="lead">${t('hero_sub')}</p>
+      <div class="cta">
+        <a class="btn accent" href="#/test">${t('hero_cta_test')}</a>
+        ${NATIVE ? `<a class="btn ghost light" href="#/${state.user ? 'app' : 'signup'}">${t('hero_cta_start')}</a>` : `<a class="btn ghost light" href="#download">${t('hero_cta_app')}</a>`}
       </div>
+    </div>
+  </section>
+
+  <section class="section intro">
+    <div class="intro-grid">
+      <p class="intro-text">${t('intro_text', { link: `<a href="#/test">${t('intro_link')}</a>` })}</p>
       <a class="card gauge" href="#/test">
         <h3>${t('gauge_title')}</h3>
         ${[['gauge_high', 90, 'high'], ['gauge_avg', 45, 'avg'], ['gauge_low', 20, 'low']].map(([k, v, c]) => `
           <div class="gauge-row"><span>${t(k)}</span><span class="small muted">${v}%</span></div>
-          <div class="bar-track"><div class="bar-fill ${c}" style="width:${v}%"></div></div>`).join('')}
+          <div class="bar-track"><div class="bar-fill ${c}" data-w="${v}" style="width:0"></div></div>`).join('')}
         <p class="small muted">${t('gauge_meta')}</p>
         <span class="btn small">${t('hero_cta_test')} →</span>
       </a>
@@ -211,18 +217,26 @@ async function pageHome() {
     </div>
   </section>
 
-  <section class="stuck">
-    <div class="stuck-inner">
-      <h2>${t('stuck_title')} <span class="hl">${t('stuck_accent')}</span></h2>
-      <p>${t('stuck_text')}</p>
-      <a class="btn accent" href="#/test">${t('hero_cta_test')} →</a>
+  <section class="tool-band">
+    <div class="split">
+      <img src="img/dumbbell.webp" alt="" width="260" height="293" loading="lazy">
+      <div><h2>${t('method_title')}</h2><p>${t('method_text')}</p></div>
     </div>
   </section>
 
-  <section class="section band">
-    <div class="split">
-      <img src="img/dumbbell.webp" alt="" width="260" height="293" loading="lazy">
-      <div><h2>${t('method_title')}</h2><p>${t('method_text')}</p><p><strong>${t('everyone_title')}.</strong> ${t('everyone_text')}</p></div>
+  <section class="stuck">
+    <img class="plane" src="img/plane.webp" alt="" width="316" height="198" loading="lazy">
+    <div class="stuck-inner">
+      <h2>${t('stuck_title')} <span class="hl">${t('stuck_accent')}</span></h2>
+      <p>${t('stuck_text')}</p>
+    </div>
+  </section>
+
+  <section class="everyone">
+    <div class="everyone-inner">
+      <h2>${t('everyone_title')}</h2>
+      <p>${t('everyone_text')}</p>
+      <a class="btn accent" href="${getStarted}">${t('getting_started')} →</a>
     </div>
   </section>
 
@@ -234,28 +248,52 @@ async function pageHome() {
     </div>
   </section>
 
-  <section class="section band dark coach-section">
-    <div class="split">
-      <img class="coach-photo" src="img/coach.webp" alt="Dr. Sam Nassif" width="281" height="216" loading="lazy">
+  <section class="coach-banner">
+    <div class="coach-banner-inner">
       <div>
-        <p class="eyebrow">${t('coach_sub')}</p>
-        <h2>${t('coach_title')} — Sam Nassif, Ph.D., PCC</h2>
-        <p>${t('coach_bio')}</p>
-        <details class="coach-more"><summary>${t('coach_more')}</summary><p>${t('coach_bio2')}</p><p>${t('coach_tools')}</p></details>
-        <p><em>${t('coach_values')}</em></p>
-        <div class="creds">${['cred-leader', 'cred-pcc', 'cred-eqi', 'cred-mbti'].map((c) => `<img src="img/${c}.webp" alt="" loading="lazy">`).join('')}</div>
+        <h2 class="glow">${t('coach_title')}</h2>
+        <h3>${t('coach_sub')}</h3>
+        <p>${t('coach_banner_text')}</p>
       </div>
+      <img src="img/coach.webp" alt="Dr. Sam Nassif" width="281" height="216" loading="lazy">
+    </div>
+  </section>
+  <section class="coach-bio">
+    <div class="coach-bio-inner">
+      <h2>Sam NASSIF, Ph.D., PCC</h2>
+      <p>${t('coach_bio')}</p>
+      <p>${t('coach_bio2')}</p>
+    </div>
+  </section>
+  <section class="coach-tools">
+    <div class="split rev">
+      <div><p>${t('coach_tools')}</p><p><em>${t('coach_values')}</em></p></div>
+      <img src="img/medal.webp" alt="" width="240" height="240" loading="lazy">
+    </div>
+    <div class="cred-cards">
+      ${['leader', 'pcc', 'eqi', 'mbti'].map((c) => `<div class="cred-card"><img src="img/cred-${c}.webp" alt="" loading="lazy"><p>${t('cred_' + c)}</p></div>`).join('')}
     </div>
   </section>
 
   ${NATIVE ? '' : `<section class="section" id="download">
     <div class="split">
-      <div><h2>${t('download_title')}</h2><p class="muted">${t('download_text')}</p>${storeBadges()}</div>
+      <div><h2 class="caps">${t('download_title')}</h2><p class="muted">${t('download_text')}</p>${storeBadges()}</div>
       <img src="img/phone.webp" alt="" width="350" height="306" loading="lazy" class="phone-img">
     </div>
   </section>`}
 
-  <section class="section" id="latest-posts"></section>
+  <section class="blog-band">
+    <div class="blog-band-head">
+      <h2>${t('nav_blog')}</h2>
+      <p>${t('blog_band_sub')}</p>
+      <div class="arrows">
+        <button class="arrow" id="blogPrev" aria-label="${t('prev')}">‹</button>
+        <button class="arrow" id="blogNext" aria-label="${t('next')}">›</button>
+      </div>
+    </div>
+    <div class="blog-track" id="blogTrack"><p class="blog-empty">${t('blog_band_empty')}</p></div>
+    <div class="giant" aria-hidden="true" style="--n:${t('giant_word').length}">${t('giant_word')}</div>
+  </section>
 
   <section class="section">
     <h2 class="center">${t('faq_title')}</h2>
@@ -268,6 +306,15 @@ async function pageHome() {
       <div class="row"><input type="email" required placeholder="${t('news_placeholder')}" id="newsEmail" aria-label="${t('news_placeholder')}"><button class="btn accent">${t('news_btn')}</button></div>
     </form>
   </section>`;
+
+  // Jauges : se remplissent quand elles apparaissent à l'écran
+  const fills = [...document.querySelectorAll('.gauge .bar-fill')];
+  const fill = () => fills.forEach((f) => { f.style.width = f.dataset.w + '%'; });
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { fill(); io.disconnect(); } }, { threshold: 0.3 });
+    io.observe(document.querySelector('.gauge'));
+  } else fill();
+
   // Vidéo : chargée seulement au clic (pas de cookies YouTube avant)
   document.getElementById('playVideo').onclick = () => {
     document.getElementById('video').innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/7GDYE3_c6iI?autoplay=1&rel=0" title="RISE Self-Esteem" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>';
@@ -278,9 +325,16 @@ async function pageHome() {
     catch (e) { toast(e.message); }
   };
   if (location.hash === '#download') document.getElementById('download')?.scrollIntoView();
+
+  // Carrousel du blog
+  const track = document.getElementById('blogTrack');
+  const scrollBy = (dir) => track.scrollBy({ left: dir * Math.min(track.clientWidth * 0.9, 380), behavior: 'smooth' });
+  document.getElementById('blogPrev').onclick = () => scrollBy(-1);
+  document.getElementById('blogNext').onclick = () => scrollBy(1);
   try {
-    const { posts } = await api(`/api/posts?lang=${state.lang}`);
-    if (posts.length) document.getElementById('latest-posts').innerHTML = `<h2 class="center">${t('nav_blog')}</h2><div class="grid">${posts.slice(0, 3).map(postCard).join('')}</div>`;
+    let { posts } = await api(`/api/posts?lang=${state.lang}`);
+    if (!posts.length) posts = (await api('/api/posts')).posts;
+    if (posts.length) track.innerHTML = posts.slice(0, 9).map(postCard).join('');
   } catch {}
 }
 
