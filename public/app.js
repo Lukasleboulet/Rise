@@ -205,9 +205,17 @@ async function pageHome() {
     <h2 class="center">${t('video_title')}</h2>
     <div class="video" id="video">
       <button class="video-facade" id="playVideo" aria-label="${t('video_play')}">
-        <img src="https://i.ytimg.com/vi/7GDYE3_c6iI/hqdefault.jpg" alt="" loading="lazy">
+        <img src="https://i.ytimg.com/vi/7GDYE3_c6iI/hqdefault.jpg" alt="" loading="lazy" onerror="this.onerror=null;this.src='img/hero-sm.webp'">
         <span class="video-play">▶</span>
       </button>
+    </div>
+  </section>
+
+  <section class="stuck">
+    <div class="stuck-inner">
+      <h2>${t('stuck_title')} <span class="hl">${t('stuck_accent')}</span></h2>
+      <p>${t('stuck_text')}</p>
+      <a class="btn accent" href="#/test">${t('hero_cta_test')} →</a>
     </div>
   </section>
 
@@ -233,6 +241,7 @@ async function pageHome() {
         <p class="eyebrow">${t('coach_sub')}</p>
         <h2>${t('coach_title')} — Sam Nassif, Ph.D., PCC</h2>
         <p>${t('coach_bio')}</p>
+        <details class="coach-more"><summary>${t('coach_more')}</summary><p>${t('coach_bio2')}</p><p>${t('coach_tools')}</p></details>
         <p><em>${t('coach_values')}</em></p>
         <div class="creds">${['cred-leader', 'cred-pcc', 'cred-eqi', 'cred-mbti'].map((c) => `<img src="img/${c}.webp" alt="" loading="lazy">`).join('')}</div>
       </div>

@@ -111,7 +111,8 @@ a.card { text-decoration: none; display: block; }
 .notice { margin-bottom: 18px; }
 
 /* Accueil */
-.hero { background: radial-gradient(circle at 80% 10%, #3c7682 0, transparent 50%), linear-gradient(160deg, var(--teal) 0%, var(--teal-deep) 100%); color: #fff; padding: 56px 16px 64px; }
+.hero { background: linear-gradient(100deg, rgba(24,46,53,.92) 0%, rgba(24,46,53,.72) 45%, rgba(24,46,53,.25) 100%), url(img/hero.webp) center 40% / cover no-repeat, var(--teal-deep); color: #fff; padding: 72px 16px 84px; }
+@media (max-width: 700px) { .hero { background-image: linear-gradient(180deg, rgba(24,46,53,.88), rgba(24,46,53,.8)), url(img/hero-sm.webp); } }
 .hero-inner { max-width: 1120px; margin: 0 auto; display: grid; gap: 36px; grid-template-columns: 1.2fr 1fr; align-items: center; }
 .hero h1 { color: #fff; }
 .hero .lead { color: #d6e7e6; max-width: 560px; }
@@ -397,3 +398,19 @@ input.days { width: 80px; padding: 6px 8px; }
   .section { padding-top: 40px; }
   .composer { flex-direction: column; align-items: stretch; }
 }
+
+/* Section « Ne restez pas bloqué » (photo d’escalade du site d’origine) */
+.stuck { background: linear-gradient(90deg, rgba(24,46,53,.94) 0%, rgba(24,46,53,.82) 50%, rgba(24,46,53,.15) 100%), url(img/climb.webp) right center / cover no-repeat, var(--teal-deep); color: #fff; padding: 88px 16px; }
+.stuck-inner { max-width: 1120px; margin: 0 auto; }
+.stuck-inner > * { max-width: 560px; }
+.stuck h2 { color: #fff; }
+.stuck .hl { background: var(--orange, #f39a1e); color: #182e35; padding: 0 .3em; border-radius: 6px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.stuck p { color: #d6e7e6; margin-bottom: 22px; }
+@media (max-width: 700px) { .stuck { background: linear-gradient(180deg, rgba(24,46,53,.9), rgba(24,46,53,.86)), url(img/climb.webp) 70% center / cover; padding: 56px 16px; } }
+.coach-more { margin: 4px 0 14px; }
+.coach-more summary { cursor: pointer; color: var(--orange, #f39a1e); font-weight: 600; list-style: none; }
+.coach-more summary::-webkit-details-marker { display: none; }
+.coach-more summary::after { content: ' +'; }
+.coach-more[open] summary::after { content: ' −'; }
+.coach-more p { margin-top: 10px; }
+.video-section { padding-bottom: 72px; }
