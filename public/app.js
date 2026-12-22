@@ -1,33 +1,89 @@
 'use strict';
+/* RISE Self-Esteem, the mobile app (iOS / Android with Capacitor, or a browser for testing).
+   Every account, test result, premium and message lives on riseselfesteem.com: this app
+   only talks to the site's API (/api/account, /api/premium, /api/app, /test/api). */
 
-// ---------- Plateforme, stockage, langue ----------
+// ---------- Platform, storage, language ----------
 const P = window.EclatNative || {};
 const NATIVE = !!window.EclatNative;
 const PLATFORM = NATIVE ? P.platform : 'web';
-const API_BASE = NATIVE ? (window.ECLAT_CONFIG?.apiBase || '').replace(/\/$/, '') : '';
-const STORE_LINKS = window.ECLAT_CONFIG?.storeLinks || {};
+const CFG = window.RISE_CONFIG || {};
+const LANGS = ['en', 'fr', 'de', 'es', 'it'];
+const LANG_NAMES = { en: 'English', fr: 'Français', de: 'Deutsch', es: 'Español', it: 'Italiano' };
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} },
   json: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
 };
-const state = { user: null, config: null, dash: null, lang: store.get('lang') || ((navigator.language || 'en').startsWith('fr') ? 'fr' : 'en') };
+// In the browser, ?api=http://localhost:8080 points the app at a local copy of the site
+(() => { const q = new URLSearchParams(location.search).get('api'); if (!NATIVE && q) store.set('apiBase', q === 'default' ? null : q); })();
+const API = ((!NATIVE && store.get('apiBase')) || CFG.apiBase || 'https://riseselfesteem.com').replace(/\/$/, '');
+const SITE = 'https://riseselfesteem.com';
+
+function pickLang() {
+  const saved = store.get('lang');
+  if (LANGS.includes(saved)) return saved;
+  for (const l of navigator.languages || [navigator.language || 'en']) {
+    const k = String(l).slice(0, 2).toLowerCase();
+    if (LANGS.includes(k)) return k;
+  }
+  return 'en';
+}
+const state = { account: null, unread: 0, config: null, lang: pickLang(), dash: null, test: {} };
 
 function t(key, vars = {}) {
   let s = window.I18N[state.lang]?.[key] ?? window.I18N.en[key] ?? key;
-  for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
+  for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(v);
   return s;
 }
-const L = (obj) => (obj && typeof obj === 'object' ? obj[state.lang] ?? obj.en : obj);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const STORE_NAME = PLATFORM === 'ios' ? 'App Store' : 'Google Play';
-const MOODS = ['😞', '😕', '😐', '🙂', '😄'];
 const $view = document.getElementById('view');
-const $nav = document.getElementById('nav');
-const fmtDate = (d) => new Date(d).toLocaleDateString(state.lang === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-const fmtTime = (d) => new Date(d).toLocaleString(state.lang === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const locale = () => ({ en: 'en-GB', fr: 'fr-FR', de: 'de-DE', es: 'es-ES', it: 'it-IT' }[state.lang]);
+const fmtDate = (d) => new Date(d).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
+const fmtShort = (d) => new Date(d).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+const fmtTime = (d) => new Date(d).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-// Texte enrichi minimal (articles, livre) : paragraphes, ## titres, **gras**, *italique*, listes
+// Line icons (Lucide style)
+const ICONS = {
+  home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+  chart: '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>',
+  book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
+  chat: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>',
+  user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+  play: '<path d="m7 4 13 8-13 8z"/>',
+  pause: '<path d="M7 4h3v16H7zM14 4h3v16h-3z"/>',
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  arrow: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  back: '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  star: '<path d="M11.5 2.8a.6.6 0 0 1 1 0l2.6 5.3 5.8.8a.6.6 0 0 1 .3 1l-4.2 4.1 1 5.8a.6.6 0 0 1-.8.6L12 17.7l-5.2 2.7a.6.6 0 0 1-.8-.6l1-5.8-4.2-4.1a.6.6 0 0 1 .3-1l5.8-.8z"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  headphones: '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
+  pen: '<path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/>',
+  news: '<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8M15 18h-5M10 6h8v4h-8z"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>',
+  send: '<path d="M14.5 21.7a.5.5 0 0 0 .9 0L22 2.5a.5.5 0 0 0-.6-.6L2.3 8.5a.5.5 0 0 0 0 .9l8 3.2a2 2 0 0 1 1.1 1.1z"/><path d="m21.9 2.1-10.9 10.9"/>',
+  mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+  help: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>',
+  trend: '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
+  share: '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4M12 2v13"/>',
+  redo: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
+  ext: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+};
+const icon = (n, s = 20) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+// Mood faces 1..5
+const face = (n, s = 34) => {
+  const mouth = ['M8 17c1.5-2.2 6.5-2.2 8 0', 'M8.5 16.5c1.5-1 5.5-1 7 0', 'M8.5 16h7', 'M8.5 15c1.5 1.2 5.5 1.2 7 0', 'M8 14.5c1.8 2.6 6.2 2.6 8 0'][n - 1];
+  return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9 9.5h.01M15 9.5h.01" stroke-width="2.6"/><path d="${mouth}"/></svg>`;
+};
+
+// Light text formatting (articles, book): paragraphs, ## headings, **bold**, *italic*, lists, > quotes
 function md(text) {
   const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>');
   return String(text || '').split(/\n\s*\n/).map((block) => {
@@ -40,79 +96,141 @@ function md(text) {
     return `<p>${inline(b).replace(/\n/g, '<br>')}</p>`;
   }).join('');
 }
+// Result texts come from the site as simple HTML: keep only harmless tags
+function safeHtml(html) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = String(html || '');
+  const walk = (node) => {
+    for (const el of [...node.children]) {
+      if (!['P', 'BR', 'B', 'STRONG', 'I', 'EM', 'UL', 'OL', 'LI', 'H3', 'H4', 'SPAN'].includes(el.tagName)) { el.replaceWith(...el.childNodes); continue; }
+      for (const a of [...el.attributes]) el.removeAttribute(a.name);
+      walk(el);
+    }
+  };
+  walk(tpl.content);
+  return tpl.innerHTML;
+}
 
-// ---------- API ----------
-async function api(path, body) {
-  const headers = {};
+// ---------- API (riseselfesteem.com) ----------
+class ApiError extends Error { constructor(msg, status, code) { super(msg); this.status = status; this.code = code; } }
+async function api(path, body, method) {
+  const headers = { Accept: 'application/json' };
   const token = store.get('token');
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let res;
   try {
-    res = await fetch(API_BASE + path, body === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(body) });
-  } catch { throw new Error(t('err_network')); }
+    res = await fetch(API + path, { method: method || (body === undefined ? 'GET' : 'POST'), headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch { throw new ApiError(t('err_network'), 0, 'network'); }
   const data = await res.json().catch(() => ({}));
-  if (data.token !== undefined) store.set('token', data.token);
   if (!res.ok) {
+    if (res.status === 401 && data.error === 'not_signed_in' && token) signedOut();
     const key = `err_${data.error}`;
-    throw new Error(window.I18N.en[key] ? t(key) : data.error || t('err_generic'));
+    throw new ApiError(window.I18N.en[key] ? t(key) : (state.lang === 'en' && data.message) || t('err_generic'), res.status, data.error);
   }
   return data;
 }
-const media = (url) => (url && url.startsWith('/') ? API_BASE + url : url);
 
 function toast(msg) {
   const el = document.getElementById('toast');
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => el.classList.remove('show'), 2800);
+  toast.timer = setTimeout(() => el.classList.remove('show'), 3000);
 }
-
 function openLink(url) {
-  const full = url.startsWith('/') ? (API_BASE || location.origin) + url : url;
-  if (NATIVE && P.Browser) P.Browser.open({ url: full });
-  else window.open(full, '_blank', 'noopener');
+  if (NATIVE && P.Browser) P.Browser.open({ url });
+  else window.open(url, '_blank', 'noopener');
 }
 document.addEventListener('click', (ev) => {
   const a = ev.target.closest('a[data-ext]');
-  if (a) { ev.preventDefault(); openLink(a.getAttribute('href')); }
+  if (a) { ev.preventDefault(); openLink(a.href); }
 });
-const legalLinks = () => `<a href="/${state.lang === 'fr' ? 'cgu' : 'terms'}.html" data-ext>${t('terms')}</a> · <a href="/${state.lang === 'fr' ? 'confidentialite' : 'privacy'}.html" data-ext>${t('privacy')}</a>`;
+const sitePage = (p) => `${SITE}${state.lang === 'en' ? '' : '/' + state.lang}${p}`;
+const legalLinks = () => {
+  const terms = state.config?.offer?.termsUrl;
+  const termsUrl = terms ? (terms.startsWith('/') ? SITE + terms : terms) : sitePage('/terms-condition/');
+  return `<a href="${esc(termsUrl)}" data-ext>${t('terms')}</a> · <a href="${esc(sitePage('/privacy-policy/'))}" data-ext>${t('privacy')}</a>`;
+};
 
 function route() {
   const [p, q] = location.hash.slice(1).split('?');
   return { path: p || '/', params: new URLSearchParams(q || '') };
 }
 const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
-const rerender = () => render();
 
-// ---------- Achats intégrés (RevenueCat) ----------
+// ---------- Account ----------
+function setAccount(account, unread) {
+  state.account = account;
+  if (unread !== undefined) state.unread = unread;
+  if (NATIVE) (account ? iap.login() : iap.logout()).catch(() => {});
+}
+function signedIn(data) {
+  store.set('token', data.token);
+  setAccount(data.account, 0);
+  if (data.account.lang && data.account.lang !== state.lang && !store.get('lang')) setLang(data.account.lang, false);
+}
+function signedOut() {
+  store.set('token', null);
+  state.account = null; state.dash = null; state.unread = 0;
+  if (NATIVE) iap.logout().catch(() => {});
+}
+async function refreshMe() {
+  if (!store.get('token')) return null;
+  const d = await api('/api/app/me');
+  setAccount(d.account, d.unread);
+  return d.account;
+}
+function setLang(l, persist = true) {
+  state.lang = LANGS.includes(l) ? l : 'en';
+  document.documentElement.lang = state.lang;
+  store.set('lang', state.lang);
+  state.test.texts = null;
+  state.dash = null;
+  if (persist && state.account) api('/api/account/me', { lang: state.lang }).catch(() => {});
+}
+// Tests taken before signing in are added to the account afterwards
+async function claimPending() {
+  const list = store.json('pendingTests', []);
+  if (!list.length || !state.account) return;
+  const left = [];
+  for (const c of list) {
+    try { await api('/api/account/claim', c); } catch (e) { if (e.status === 0 || e.status >= 500) left.push(c); }
+  }
+  store.set('pendingTests', left.length ? JSON.stringify(left) : null);
+}
+
+// ---------- In-app purchases (App Store / Google Play through RevenueCat) ----------
 const iap = {
   ready: false,
   get plugin() { return P.Purchases; },
+  userId() { return state.account ? (state.config?.revenuecat?.userPrefix || 'rise_') + state.account.id : null; },
   async init() {
-    if (!NATIVE || !this.plugin || this.ready) return;
-    const apiKey = state.config.revenuecat?.[PLATFORM];
-    if (!apiKey) return;
-    await this.plugin.configure({ apiKey, appUserID: state.user?.id || null });
+    if (!NATIVE || !this.plugin || this.ready) return this.ready;
+    const apiKey = state.config?.revenuecat?.[PLATFORM];
+    if (!apiKey) return false;
+    await this.plugin.configure({ apiKey, appUserID: this.userId() });
     this.ready = true;
+    return true;
   },
-  async login() {
-    if (!this.ready) return this.init();
-    if (state.user) await this.plugin.logIn({ appUserID: state.user.id });
-  },
+  async login() { if (await this.init() && this.userId()) await this.plugin.logIn({ appUserID: this.userId() }); },
   async logout() { if (this.ready) await this.plugin.logOut().catch(() => {}); },
   async packages() {
-    await this.init();
-    if (!this.ready) return [];
+    if (!(await this.init())) return [];
     const { current } = await this.plugin.getOfferings();
     return current?.availablePackages || [];
   },
-  async sync() { state.user = (await api('/api/store/sync', {})).user; },
+  // The site is told by RevenueCat (webhook); ask it again until premium shows
+  async sync() {
+    try { setAccount((await api('/api/app/store-sync', {})).account); } catch {}
+    for (let i = 0; i < 6 && !state.account?.premium; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      await refreshMe().catch(() => {});
+    }
+  },
 };
 
-// ---------- Rappels (notifications locales) ----------
+// ---------- Daily reminder (local notification) ----------
 const reminders = {
   get plugin() { return P.LocalNotifications; },
   async enable(time) {
@@ -121,7 +239,7 @@ const reminders = {
     if (perm.display !== 'granted') return false;
     const [hour, minute] = time.split(':').map(Number);
     await this.plugin.cancel({ notifications: [{ id: 1 }] }).catch(() => {});
-    await this.plugin.schedule({ notifications: [{ id: 1, title: t('notif_title'), body: t('notif_body'), schedule: { on: { hour, minute } } }] });
+    await this.plugin.schedule({ notifications: [{ id: 1, title: t('notif_title'), body: t('notif_body'), schedule: { on: { hour, minute }, allowWhileIdle: false } }] });
     store.set('reminder', time);
     return true;
   },
@@ -131,380 +249,228 @@ const reminders = {
   },
 };
 
-function setUser(user) {
-  state.user = user;
-  if (!user) store.set('token', null);
-  if (user?.lang && !store.get('lang')) setLang(user.lang, false);
-  if (NATIVE) (user ? iap.login() : iap.logout()).catch(() => {});
+// ---------- Layout ----------
+const TABS = [['/today', 'home', 'tab_today'], ['/progress', 'chart', 'tab_progress'], ['/library', 'book', 'tab_library'], ['/coach', 'chat', 'tab_coach'], ['/account', 'user', 'tab_account']];
+const TAB_OF = { '/program': '/today', '/journal': '/progress', '/report': '/progress', '/audio': '/library', '/book': '/library', '/read': '/library', '/blog': '/library', '/post': '/library', '/premium': '/account', '/contact': '/account', '/faq': '/account' };
+function chrome(path) {
+  const tabs = document.getElementById('tabs');
+  const top = document.getElementById('top');
+  const inTest = path === '/test';
+  document.body.classList.toggle('test-mode', inTest);
+  top.innerHTML = `<a href="#/${state.account ? 'today' : ''}" class="brand" aria-label="RISE Self-Esteem"><img src="img/logo-white.webp" alt="RISE" width="40" height="39"></a>
+    <span class="top-title">RISE <b>Self-Esteem</b></span>
+    <button class="lang-btn" id="langBtn" aria-label="${t('language')}">${icon('globe', 18)}<span>${state.lang.toUpperCase()}</span></button>`;
+  document.getElementById('langBtn').onclick = langMenu;
+  if (!state.account || inTest) { tabs.hidden = true; document.body.classList.remove('with-tabs'); return; }
+  const cur = TAB_OF[path] || path;
+  tabs.hidden = false;
+  document.body.classList.add('with-tabs');
+  tabs.innerHTML = TABS.map(([h, ic, k]) => `<a href="#${h}" class="${cur === h ? 'on' : ''}"${cur === h ? ' aria-current="page"' : ''}>${icon(ic, 22)}<span>${t(k)}</span>${h === '/coach' && state.unread ? `<i class="dot">${state.unread}</i>` : ''}</a>`).join('');
 }
-function setLang(l, persist = true) {
-  state.lang = l === 'fr' ? 'fr' : 'en';
-  document.documentElement.lang = state.lang;
-  store.set('lang', state.lang);
-  if (persist && state.user) api('/api/me', { lang: state.lang }).catch(() => {});
+function langMenu() {
+  const old = document.querySelector('.sheet');
+  if (old) return old.remove();
+  const s = document.createElement('div');
+  s.className = 'sheet';
+  s.innerHTML = `<div class="sheet-card" role="dialog" aria-label="${t('language')}"><h3>${t('language')}</h3>${LANGS.map((l) => `<button data-l="${l}" class="${l === state.lang ? 'on' : ''}">${LANG_NAMES[l]}${l === state.lang ? icon('check', 18) : ''}</button>`).join('')}</div>`;
+  s.onclick = (ev) => {
+    const b = ev.target.closest('[data-l]');
+    if (b) { setLang(b.dataset.l); loadConfig().finally(render); }
+    if (b || ev.target === s) s.remove();
+  };
+  document.body.appendChild(s);
 }
+const upsell = (text) => `<a class="card upsell" href="#/premium">${icon('star', 22)}<span><b>RISE Premium</b><span>${text}</span></span>${icon('arrow', 18)}</a>`;
+const head = (title, sub, back) => `<header class="page-head">${back ? `<a class="back" href="${back}" aria-label="${t('back')}">${icon('back', 20)}</a>` : ''}<div><h1>${title}</h1>${sub ? `<p class="muted">${sub}</p>` : ''}</div></header>`;
+const empty = (ic, text) => `<div class="empty">${icon(ic, 30)}<p>${text}</p></div>`;
+const loading = () => { $view.innerHTML = '<div class="spinner" aria-label="…"></div>'; };
 
-// ---------- Mise en page ----------
-function renderChrome() {
-  const u = state.user;
-  const links = u
-    ? [['#/app', t('nav_space') + (u.unread ? ` <span class="dot">${u.unread}</span>` : '')], ['#/pricing', NATIVE ? t('nav_premium') : t('nav_pricing')], ['#/account', t('nav_account')], ...(u.admin ? [['#/admin', t('nav_admin')]] : [])]
-    : [['#/test', t('nav_test')], ['#/blog', t('nav_blog'), 'hide-sm'], ['#/pricing', NATIVE ? t('nav_premium') : t('nav_pricing'), 'hide-sm'], ['#/login', t('nav_login')]];
-  $nav.innerHTML = links.map(([h, l, c]) => `<a href="${h}"${c ? ` class="${c}"` : ''}>${l}</a>`).join('') +
-    `<button class="lang" id="langBtn" aria-label="${t('language')}">${state.lang === 'fr' ? 'EN' : 'FR'}</button>`;
-  document.getElementById('langBtn').onclick = () => { setLang(state.lang === 'fr' ? 'en' : 'fr'); render(); };
-  document.getElementById('footer').innerHTML = `
-    <div class="footer-inner">
-      <div><img src="img/logo-light.webp" alt="RISE — Rapid Improvement Self-Esteem" width="90" height="87" loading="lazy"></div>
-      <nav class="footer-links"><a href="#/">${t('nav_home')}</a><a href="#/pricing">${NATIVE ? t('nav_premium') : t('nav_pricing')}</a><a href="#/test">${t('nav_test')}</a><a href="#/blog">${t('nav_blog')}</a><a href="#/contact">${t('nav_contact')}</a>${legalLinks().replace(' · ', '')}</nav>
-      <div class="small">${t('contact_urgent')} <a href="mailto:${esc(state.config?.contactEmail)}">${esc(state.config?.contactEmail)}</a>
-        ${NATIVE ? '' : `<div class="socials"><a href="https://www.facebook.com/share/16tUXVNLJc/" data-ext aria-label="Facebook">Facebook</a> · <a href="https://www.instagram.com/riseselfesteem" data-ext aria-label="Instagram">Instagram</a> · <a href="https://youtube.com/@rapidimprovementself-estee4980" data-ext aria-label="YouTube">YouTube</a></div>`}</div>
+// ---------- Welcome (signed out) ----------
+function pageWelcome() {
+  if (state.account) return go('#/today');
+  const pending = store.json('pendingTests', []).length;
+  $view.innerHTML = `<section class="welcome">
+    <img class="welcome-logo" src="img/logo-white.webp" alt="RISE Rapid Improvement Self-Esteem" width="120" height="116">
+    <h1>${t('hero_title')}</h1>
+    <p class="lead">${t('hero_sub')}</p>
+    <div class="stack-btns">
+      <a class="btn sun big" href="#/test">${t('cta_test')} ${icon('arrow', 18)}</a>
+      <a class="btn light" href="#/signup">${t('create_account')}</a>
+      <a class="btn ghost-light" href="#/login">${t('have_account_btn')}</a>
     </div>
-    <p class="small disclaimer">${t('footer_disclaimer')}</p>
-    <p class="small">© ${new Date().getFullYear()} RISE Self-Esteem. ${t('footer_rights')}</p>`;
-}
-
-const upsell = (text) => `<div class="card upsell"><p>${text}</p><a class="btn" href="#/pricing">${NATIVE ? t('nav_premium') : t('try_free')}</a></div>`;
-const storeBadges = () => NATIVE ? '' : `<div class="badges">
-  <a href="${esc(STORE_LINKS.ios || 'https://apps.apple.com/app/id6752311308')}" data-ext class="badge-store"><span></span><div><small>Download on the</small>App Store</div></a>
-  <a href="${esc(STORE_LINKS.android || 'https://play.google.com/store/apps/details?id=com.riseselfesteem')}" data-ext class="badge-store"><span>▶</span><div><small>GET IT ON</small>Google Play</div></a></div>`;
-
-// ---------- Accueil ----------
-async function pageHome() {
-  document.body.classList.add('home');
-  const getStarted = state.user ? '#/app' : '#/test';
-  $view.innerHTML = `
-  <section class="hero">
-    <div class="hero-inner solo">
-      <img class="hero-logo" src="img/logo-light.webp" alt="RISE — Rapid Improvement Self-Esteem" width="160" height="150">
-      <h1>${t('hero_title')}</h1>
-      <p class="lead">${t('hero_sub')}</p>
-      <div class="cta">
-        <a class="btn accent" href="#/test">${t('hero_cta_test')}</a>
-        ${NATIVE ? `<a class="btn ghost light" href="#/${state.user ? 'app' : 'signup'}">${t('hero_cta_start')}</a>` : `<a class="btn ghost light" href="#download">${t('hero_cta_app')}</a>`}
-      </div>
-    </div>
+    ${pending ? `<p class="small welcome-note">${t('pending_note')}</p>` : ''}
+    <p class="small welcome-note">${t('same_account')}</p>
   </section>
-
-  <section class="section intro">
-    <div class="intro-grid">
-      <p class="intro-text">${t('intro_text', { link: `<a href="#/test">${t('intro_link')}</a>` })}</p>
-      <a class="card gauge" href="#/test">
-        <h3>${t('gauge_title')}</h3>
-        ${[['gauge_high', 90, 'high'], ['gauge_avg', 45, 'avg'], ['gauge_low', 20, 'low']].map(([k, v, c]) => `
-          <div class="gauge-row"><span>${t(k)}</span><span class="small muted">${v}%</span></div>
-          <div class="bar-track"><div class="bar-fill ${c}" data-w="${v}" style="width:0"></div></div>`).join('')}
-        <p class="small muted">${t('gauge_meta')}</p>
-        <span class="btn small">${t('hero_cta_test')} →</span>
-      </a>
-    </div>
-  </section>
-
-  <section class="section">
-    <h2 class="center">${t('how_title')}</h2>
-    <div class="steps">
-      ${[1, 2, 3].map((n) => `<div class="step"><span class="num">${n}</span><h3>${t(`how_${n}_t`)}</h3><p class="muted">${t(`how_${n}_d`)}</p></div>`).join('')}
-    </div>
-  </section>
-
-  <section class="section video-section">
-    <h2 class="center">${t('video_title')}</h2>
-    <div class="video" id="video">
-      <button class="video-facade" id="playVideo" aria-label="${t('video_play')}">
-        <img src="https://i.ytimg.com/vi/7GDYE3_c6iI/hqdefault.jpg" alt="" loading="lazy" onerror="this.onerror=null;this.src='img/hero-sm.webp'">
-        <span class="video-play">▶</span>
-      </button>
-    </div>
-  </section>
-
-  <section class="tool-band">
-    <div class="split">
-      <img src="img/dumbbell.webp" alt="" width="260" height="293" loading="lazy">
-      <div><h2>${t('method_title')}</h2><p>${t('method_text')}</p></div>
-    </div>
-  </section>
-
-  <section class="stuck">
-    <img class="plane" src="img/plane.webp" alt="" width="316" height="198" loading="lazy">
-    <div class="stuck-inner">
-      <h2>${t('stuck_title')} <span class="hl">${t('stuck_accent')}</span></h2>
-      <p>${t('stuck_text')}</p>
-    </div>
-  </section>
-
-  <section class="everyone">
-    <div class="everyone-inner">
-      <h2>${t('everyone_title')}</h2>
-      <p>${t('everyone_text')}</p>
-      <a class="btn accent" href="${getStarted}">${t('getting_started')} →</a>
-    </div>
-  </section>
-
-  <section class="section">
-    <h2 class="center">${t('inside_title')}</h2>
-    <div class="grid">
-      ${[['🎯', 'f_action'], ['🎧', 'f_audio'], ['📖', 'f_book'], ['💬', 'f_chat'], ['📓', 'f_journal'], ['📈', 'f_progress']]
-        .map(([i, k]) => `<div class="card feature"><div class="icon">${i}</div><h3>${t(k)}</h3><p class="muted">${t(k + '_d')}</p></div>`).join('')}
-    </div>
-  </section>
-
-  <section class="coach-banner">
-    <div class="coach-banner-inner">
-      <div>
-        <h2 class="glow">${t('coach_title')}</h2>
-        <h3>${t('coach_sub')}</h3>
-        <p>${t('coach_banner_text')}</p>
-      </div>
-      <img src="img/coach.webp" alt="Dr. Sam Nassif" width="281" height="216" loading="lazy">
-    </div>
-  </section>
-  <section class="coach-bio">
-    <div class="coach-bio-inner">
-      <h2>Sam NASSIF, Ph.D., PCC</h2>
-      <p>${t('coach_bio')}</p>
-      <p>${t('coach_bio2')}</p>
-    </div>
-  </section>
-  <section class="coach-tools">
-    <div class="split rev">
-      <div><p>${t('coach_tools')}</p><p><em>${t('coach_values')}</em></p></div>
-      <img src="img/medal.webp" alt="" width="240" height="240" loading="lazy">
-    </div>
-    <div class="cred-cards">
-      ${['leader', 'pcc', 'eqi', 'mbti'].map((c) => `<div class="cred-card"><img src="img/cred-${c}.webp" alt="" loading="lazy"><p>${t('cred_' + c)}</p></div>`).join('')}
-    </div>
-  </section>
-
-  ${NATIVE ? '' : `<section class="section" id="download">
-    <div class="split">
-      <div><h2 class="caps">${t('download_title')}</h2><p class="muted">${t('download_text')}</p>${storeBadges()}</div>
-      <img src="img/phone.webp" alt="" width="350" height="306" loading="lazy" class="phone-img">
-    </div>
-  </section>`}
-
-  <section class="blog-band">
-    <div class="blog-band-head">
-      <h2>${t('nav_blog')}</h2>
-      <p>${t('blog_band_sub')}</p>
-      <div class="arrows">
-        <button class="arrow" id="blogPrev" aria-label="${t('prev')}">‹</button>
-        <button class="arrow" id="blogNext" aria-label="${t('next')}">›</button>
-      </div>
-    </div>
-    <div class="blog-track" id="blogTrack"><p class="blog-empty">${t('blog_band_empty')}</p></div>
-    <div class="giant" aria-hidden="true" style="--n:${t('giant_word').length}">${t('giant_word')}</div>
-  </section>
-
-  <section class="section">
-    <h2 class="center">${t('faq_title')}</h2>
-    <div class="faq">${(state.config.faq || []).map((f) => `<details class="card"><summary>${esc(L(f.q))}</summary><p>${esc(L(f.a))}</p></details>`).join('')}</div>
-  </section>
-
-  <section class="section band">
-    <form class="newsletter" id="news">
-      <div><h2>${t('news_title')}</h2><p>${t('news_text')}</p></div>
-      <div class="row"><input type="email" required placeholder="${t('news_placeholder')}" id="newsEmail" aria-label="${t('news_placeholder')}"><button class="btn accent">${t('news_btn')}</button></div>
-    </form>
+  <section class="welcome-more">
+    <div class="feature">${icon('target', 22)}<div><b>${t('f_test')}</b><p>${t('f_test_d')}</p></div></div>
+    <div class="feature">${icon('sun', 22)}<div><b>${t('f_action')}</b><p>${t('f_action_d')}</p></div></div>
+    <div class="feature">${icon('headphones', 22)}<div><b>${t('f_audio')}</b><p>${t('f_audio_d')}</p></div></div>
+    <div class="feature">${icon('chat', 22)}<div><b>${t('f_chat')}</b><p>${t('f_chat_d')}</p></div></div>
+    <p class="small center links"><a href="#/blog">${t('nav_blog')}</a> · <a href="#/faq">${t('faq_title')}</a> · <a href="#/contact">${t('nav_contact')}</a></p>
+    <p class="small center links">${legalLinks()}</p>
   </section>`;
+}
 
-  // Jauges : se remplissent quand elles apparaissent à l'écran
-  const fills = [...document.querySelectorAll('.gauge .bar-fill')];
-  const fill = () => fills.forEach((f) => { f.style.width = f.dataset.w + '%'; });
-  if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { fill(); io.disconnect(); } }, { threshold: 0.3 });
-    io.observe(document.querySelector('.gauge'));
-  } else fill();
-
-  // Vidéo : chargée seulement au clic (pas de cookies YouTube avant)
-  document.getElementById('playVideo').onclick = () => {
-    document.getElementById('video').innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/7GDYE3_c6iI?autoplay=1&rel=0" title="RISE Self-Esteem" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>';
-  };
-  document.getElementById('news').onsubmit = async (ev) => {
+// ---------- Sign in, sign up, forgot password ----------
+function pageAuth(mode, params) {
+  if (state.account) return go('#/today');
+  const signup = mode === 'signup';
+  const forgot = mode === 'forgot';
+  const title = forgot ? t('forgot_title') : signup ? t('signup_title') : t('login_title');
+  $view.innerHTML = `${head(title, forgot ? t('forgot_text') : signup ? t('signup_sub') : t('same_account'), '#/')}
+  <form class="card form" id="f" novalidate>
+    ${signup ? `<label>${t('first_name')}<input id="name" autocomplete="given-name" maxlength="100"></label>` : ''}
+    <label>${t('email')}<input id="email" type="email" autocomplete="email" inputmode="email" required></label>
+    ${forgot ? '' : `<label>${t('password')}<input id="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" minlength="8" required>${signup ? `<span class="hint">${t('password_hint')}</span>` : ''}</label>`}
+    ${signup ? `<p class="small muted">${t('signup_legal', { links: legalLinks() })}</p>` : ''}
+    <p class="error" id="err" role="alert"></p>
+    <button class="btn sun full">${forgot ? t('forgot_btn') : signup ? t('signup_btn') : t('login_btn')}</button>
+    ${signup ? `<p class="small center">${t('have_account')} <a href="#/login">${t('login_link')}</a></p>`
+      : forgot ? `<p class="small center"><a href="#/login">${t('back_login')}</a></p>`
+      : `<p class="small center"><a href="#/forgot">${t('forgot_link')}</a></p><p class="small center">${t('no_account')} <a href="#/signup">${t('signup_link')}</a></p>`}
+  </form>`;
+  document.getElementById('f').onsubmit = async (ev) => {
     ev.preventDefault();
-    try { await api('/api/newsletter', { email: document.getElementById('newsEmail').value, lang: state.lang }); toast(t('news_ok')); ev.target.reset(); }
-    catch (e) { toast(e.message); }
-  };
-  if (location.hash === '#download') document.getElementById('download')?.scrollIntoView();
-
-  // Carrousel du blog
-  const track = document.getElementById('blogTrack');
-  const scrollBy = (dir) => track.scrollBy({ left: dir * Math.min(track.clientWidth * 0.9, 380), behavior: 'smooth' });
-  document.getElementById('blogPrev').onclick = () => scrollBy(-1);
-  document.getElementById('blogNext').onclick = () => scrollBy(1);
-  try {
-    let { posts } = await api(`/api/posts?lang=${state.lang}`);
-    if (!posts.length) posts = (await api('/api/posts')).posts;
-    if (posts.length) track.innerHTML = posts.slice(0, 9).map(postCard).join('');
-  } catch {}
-}
-
-// ---------- Blog ----------
-const postCard = (p) => `<a class="card post-card" href="#/post?slug=${encodeURIComponent(p.slug)}">
-  ${p.image ? `<img src="${esc(media(p.image))}" alt="" loading="lazy">` : ''}
-  <div><p class="small muted">${fmtDate(p.date)}</p><h3>${esc(p.title)}</h3><p class="muted">${esc(p.excerpt || '')}</p><span class="link">${t('read_more')} →</span></div></a>`;
-
-async function pageBlog() {
-  $view.innerHTML = `<section class="page-head"><h1>${t('blog_title')}</h1><p class="lead muted">${t('blog_sub')}</p></section><div id="posts" class="grid"></div>`;
-  try {
-    let { posts } = await api(`/api/posts?lang=${state.lang}`);
-    if (!posts.length) posts = (await api('/api/posts')).posts;
-    document.getElementById('posts').innerHTML = posts.length ? posts.map(postCard).join('') : `<p class="card muted">${t('blog_empty')}</p>`;
-  } catch (e) { toast(e.message); }
-}
-async function pagePost(params) {
-  try {
-    const { post } = await api(`/api/post?slug=${encodeURIComponent(params.get('slug'))}`);
-    $view.innerHTML = `<article class="article"><a href="#/blog" class="small">← ${t('back')}</a>
-      <p class="small muted">${fmtDate(post.date)}</p><h1>${esc(post.title)}</h1>
-      ${post.image ? `<img class="cover" src="${esc(media(post.image))}" alt="">` : ''}
-      <div class="prose">${md(post.body)}</div></article>`;
-  } catch { go('#/blog'); }
-}
-
-// ---------- Contact ----------
-function pageContact() {
-  const u = state.user;
-  $view.innerHTML = `<form class="card narrow" id="cf"><h1>${t('contact_title')}</h1><p class="muted">${t('contact_sub')}</p>
-    <label for="cn">${t('contact_name')}</label><input id="cn" maxlength="80" value="${esc(u?.name || '')}">
-    <label for="ce">${t('contact_email')}</label><input id="ce" type="email" required value="${esc(u?.email || '')}">
-    <label for="cm">${t('contact_msg')}</label><textarea id="cm" minlength="10" maxlength="1000" required></textarea>
-    <p class="error" id="cerr"></p><button class="btn">${t('contact_send')}</button>
-    <p class="small muted">${t('contact_urgent')} <a href="mailto:${esc(state.config.contactEmail)}">${esc(state.config.contactEmail)}</a></p></form>`;
-  document.getElementById('cf').onsubmit = async (ev) => {
-    ev.preventDefault();
+    const v = (id) => document.getElementById(id)?.value.trim();
+    const err = document.getElementById('err');
+    const btn = ev.target.querySelector('button');
+    err.textContent = '';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v('email'))) { err.textContent = t('err_invalid_email'); return; }
+    if (!forgot && (document.getElementById('password').value.length < 8)) { err.textContent = t('err_weak_password'); return; }
+    btn.disabled = true;
     try {
-      const g = (id) => document.getElementById(id).value;
-      await api('/api/contact', { name: g('cn'), email: g('ce'), message: g('cm') });
-      $view.innerHTML = `<div class="card narrow center"><h2>✓</h2><p>${t('contact_ok')}</p><a class="btn" href="#/">${t('nav_home')}</a></div>`;
-    } catch (e) { document.getElementById('cerr').textContent = e.message; }
+      if (forgot) {
+        await api('/api/account/forgot', { email: v('email') });
+        $view.querySelector('.form').innerHTML = `<div class="done-box">${icon('mail', 30)}<p>${t('forgot_sent')}</p><a class="btn" href="#/login">${t('back_login')}</a></div>`;
+        return;
+      }
+      const data = await api(signup ? '/api/account/register' : '/api/account/login', {
+        name: v('name'), email: v('email'), password: document.getElementById('password').value, lang: state.lang, client: PLATFORM,
+      });
+      signedIn(data);
+      await claimPending();
+      if (params.get('next') === 'premium') go('#/premium'); else go('#/today');
+      toast(signup ? t('welcome_new', { name: data.account.name || '' }) : t('welcome_back'));
+    } catch (e) { err.textContent = e.message; btn.disabled = false; }
   };
 }
 
-// ---------- Test RISE ----------
+// ---------- The RISE test (same questions and scoring as the website) ----------
+async function testTexts() {
+  if (!state.test.texts) state.test.texts = await api(`/api/app/test?lang=${state.lang}`);
+  return state.test.texts;
+}
 async function pageTest() {
-  let data;
-  try { data = await api('/api/test'); } catch (e) { return toast(e.message); }
-  document.body.classList.add('test-mode');
-  const total = data.questions.length;
-  const likert = data.likert[state.lang];
-  let answers = store.json('testDraft', []);
+  loading();
+  let init, tx;
+  try { [init, tx] = await Promise.all([api('/test/api/init', {}), testTexts()]); }
+  catch (e) { $view.innerHTML = `${head(t('test_title'), '', state.account ? '#/today' : '#/')}${empty('alert', e.message)}`; return; }
+  const questions = init.questions;
+  const total = questions.length;
+  // The draft is kept by question id, so it survives an app restart
+  const draft = store.json('testDraft', {});
+  let answers = draft.answers && Date.now() - (draft.t || 0) < 30 * 864e5 ? draft.answers : {};
   const demo = {};
   let i = 0;
   let busy = false;
-
-  const answered = () => answers.filter(Boolean).length;
-  const saveDraft = () => store.set('testDraft', JSON.stringify(answers));
-  const keyHandler = (ev) => {
-    if (!document.querySelector('.tq')) return document.removeEventListener('keydown', keyHandler);
-    if (ev.target.closest('input, textarea, select')) return;
-    if (/^[1-5]$/.test(ev.key)) pick(Number(ev.key));
-    else if (ev.key === 'ArrowLeft' || ev.key === 'Backspace') back();
-    else if (ev.key === 'ArrowRight' && answers[i]) next();
+  const qText = (q) => tx.q[String(q.id)] || q.text;
+  const answered = () => questions.filter((q) => answers[q.id] !== undefined).length;
+  const saveDraft = () => store.set('testDraft', JSON.stringify({ answers, t: Date.now() }));
+  // Points: 1 to 5, 5 being the answer of a high self-esteem (reversed statements count backwards)
+  const points = (q, choice) => (q.order === 'asc' ? choice + 1 : 5 - choice);
+  const choiceOf = (q) => (answers[q.id] === undefined ? -1 : q.order === 'asc' ? answers[q.id] - 1 : 5 - answers[q.id]);
+  const onKey = (ev) => {
+    if (!document.querySelector('.tq')) return document.removeEventListener('keydown', onKey);
+    if (/^[1-5]$/.test(ev.key)) pick(Number(ev.key) - 1);
+    else if (ev.key === 'ArrowLeft') back();
   };
-
+  document.addEventListener('keydown', onKey);
   intro();
 
   function intro() {
-    const resume = answered() > 0 && answered() < total;
+    const n = answered();
+    const resume = n > 0 && n < total;
     $view.innerHTML = `<section class="tintro">
+      <a class="close" href="#/${state.account ? 'today' : ''}" aria-label="${t('close')}">${icon('x', 22)}</a>
       <p class="eyebrow">RISE® · Rapid Improvement Self-Esteem</p>
       <h1>${t('test_title')}</h1>
       <p class="lead">${t('test_intro')}</p>
-      <div class="tchips">
-        <span><b>40</b> ${t('test_chip_q')}</span><span><b>~7</b> ${t('test_chip_min')}</span><span><b>100%</b> ${t('test_chip_anon')}</span>
-      </div>
-      <ul class="tget">
-        <li>🎯 ${t('test_get_score')}</li>
-        <li>🧭 ${t('test_get_dims')}</li>
-        <li>🌱 ${t('test_get_advice')}</li>
-      </ul>
-      <div class="tintro-cta">
-        ${resume
-          ? `<button class="btn accent big" id="resume">${t('test_resume', { n: answered() + 1 })}</button><button class="btn ghost light" id="restart">${t('test_restart')}</button>`
-          : `<button class="btn accent big" id="start">${t('test_start')} →</button>`}
+      <div class="tchips"><span><b>${total}</b> ${t('test_chip_q')}</span><span><b>~7</b> ${t('test_chip_min')}</span><span><b>100%</b> ${t('test_chip_anon')}</span></div>
+      <div class="stack-btns">
+        ${resume ? `<button class="btn sun big" id="resume">${t('test_resume', { n: n + 1 })}</button><button class="btn ghost-light" id="restart">${t('test_restart')}</button>`
+          : `<button class="btn sun big" id="start">${t('test_start')} ${icon('arrow', 18)}</button>`}
       </div>
       <p class="small faint">${t('test_disclaimer')}</p>
     </section>`;
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
     on('start', () => { i = 0; question(); });
-    on('resume', () => { i = Math.min(answers.findIndex((a) => !a) === -1 ? answered() : answers.findIndex((a) => !a), total - 1); question(); });
-    on('restart', () => { answers = []; saveDraft(); i = 0; question(); });
-    document.addEventListener('keydown', keyHandler);
+    on('resume', () => { const k = questions.findIndex((q) => answers[q.id] === undefined); i = k === -1 ? total - 1 : k; question(); });
+    on('restart', () => { answers = {}; saveDraft(); i = 0; question(); });
   }
 
   function question(dir = 'next') {
     if (i >= total) return extra();
-    const q = data.questions[i];
-    const dim = data.dimensions[q.dim];
-    const pct = (answered() / total) * 100;
+    const q = questions[i];
+    const picked = choiceOf(q);
     $view.innerHTML = `<section class="tq">
       <div class="tq-top">
-        <button class="iconbtn" id="tqBack" aria-label="${t('test_prev')}" ${i === 0 ? 'disabled' : ''}>←</button>
-        <div class="tq-progress"><div class="tq-bar"><div style="width:${pct}%"></div></div><span>${i + 1} / ${total}</span></div>
-        <button class="iconbtn" id="tqQuit" aria-label="${t('test_quit')}">✕</button>
+        <button class="iconbtn" id="tqBack" aria-label="${t('prev')}" ${i === 0 ? 'disabled' : ''}>${icon('back', 20)}</button>
+        <div class="tq-progress"><div class="tq-bar"><div style="width:${(answered() / total) * 100}%"></div></div><span>${i + 1} / ${total}</span></div>
+        <button class="iconbtn" id="tqQuit" aria-label="${t('close')}">${icon('x', 20)}</button>
       </div>
       <div class="tq-card ${dir}">
-        <span class="tq-dim">${dim.icon} ${esc(L(dim))}</span>
-        <h2 class="tq-statement">${esc(q[state.lang])}</h2>
-        <div class="likert" role="radiogroup" aria-label="${esc(q[state.lang])}">
-          ${likert.map((l, j) => `<button class="lk lk${j + 1} ${answers[i] === j + 1 ? 'on' : ''}" role="radio" aria-checked="${answers[i] === j + 1}" data-v="${j + 1}" title="${esc(l)}"><span class="lk-dot"></span><span class="lk-label">${esc(l)}</span></button>`).join('')}
+        <h2 class="tq-statement">${esc(qText(q))}</h2>
+        <div class="likert" role="radiogroup" aria-label="${esc(qText(q))}">
+          ${tx.likert.map((l, j) => `<button class="lk lk${j + 1} ${picked === j ? 'on' : ''}" role="radio" aria-checked="${picked === j}" data-v="${j}"><span class="lk-dot"></span><span class="lk-label">${esc(l)}</span></button>`).join('')}
         </div>
-        <div class="likert-ends"><span>${esc(likert[0])}</span><span>${esc(likert[4])}</span></div>
-        <p class="tq-picked" id="picked">${answers[i] ? esc(likert[answers[i] - 1]) : '&nbsp;'}</p>
       </div>
       <p class="tq-hint small faint">${t('test_hint')}</p>
     </section>`;
-    $view.querySelectorAll('.lk').forEach((b) => {
-      b.onclick = () => pick(Number(b.dataset.v));
-      b.onmouseenter = () => { document.getElementById('picked').textContent = b.title; };
-      b.onmouseleave = () => { document.getElementById('picked').innerHTML = answers[i] ? esc(likert[answers[i] - 1]) : '&nbsp;'; };
-    });
+    $view.querySelectorAll('.lk').forEach((b) => { b.onclick = () => pick(Number(b.dataset.v)); });
     document.getElementById('tqBack').onclick = back;
-    document.getElementById('tqQuit').onclick = () => { document.body.classList.remove('test-mode'); intro(); document.body.classList.add('test-mode'); };
+    document.getElementById('tqQuit').onclick = intro;
   }
-
-  function pick(v) {
+  function pick(choice) {
     if (busy || !document.querySelector('.tq')) return;
+    const q = questions[i];
     busy = true;
-    answers[i] = v;
+    answers[q.id] = points(q, choice);
     saveDraft();
-    $view.querySelectorAll('.lk').forEach((b) => { const on = Number(b.dataset.v) === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
-    document.getElementById('picked').textContent = likert[v - 1];
+    $view.querySelectorAll('.lk').forEach((b) => { const on = Number(b.dataset.v) === choice; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
     const milestone = { 10: 'test_m1', 20: 'test_m2', 30: 'test_m3' }[i + 1];
-    setTimeout(() => {
-      busy = false;
-      if (milestone && answered() === i + 1) toast(t(milestone));
-      next();
-    }, 260);
+    setTimeout(() => { busy = false; if (milestone && answered() === i + 1) toast(t(milestone)); i++; question('next'); }, 240);
   }
-  function next() { i++; question('next'); }
   function back() { if (i > 0) { i--; question('prev'); } }
 
   function extra() {
-    const chips = (k, list, prefix) => `<div class="tx-group"><p class="tx-label">${t(k)}</p><div class="tx-chips">${list.map((v) =>
-      `<button type="button" class="chip ${demo[k] === v ? 'on' : ''}" data-k="${k}" data-v="${v}">${esc(prefix ? t(prefix + v) : v.replace('<', '< ').replace('>', '> '))}</button>`).join('')}</div></div>`;
+    const sel = (k, label, list) => `<label>${esc(label)}<select data-k="${k}"><option value="">${esc(t('select'))}</option>${list.map((o) => `<option value="${esc(o.value)}"${demo[k] === o.value ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label>`;
     $view.innerHTML = `<section class="tq tx">
-      <div class="tq-top"><button class="iconbtn" id="tqBack" aria-label="${t('test_prev')}">←</button>
-        <div class="tq-progress"><div class="tq-bar"><div style="width:100%"></div></div><span>✓</span></div><span></span></div>
-      <div class="tq-card next">
+      <div class="tq-top"><button class="iconbtn" id="tqBack" aria-label="${t('prev')}">${icon('back', 20)}</button>
+        <div class="tq-progress"><div class="tq-bar"><div style="width:100%"></div></div><span>${icon('check', 16)}</span></div><span></span></div>
+      <div class="tq-card next form">
         <h2>${t('test_almost')}</h2>
         <p class="faint">${t('test_extra_text')}</p>
-        ${chips('gender', data.demographics.gender, 'g_')}${chips('age', data.demographics.age)}${chips('education', data.demographics.education, 'e_')}
-        <p class="error" id="terr"></p>
-        <div class="tx-cta"><button class="btn accent big" id="score">${t('test_score_btn')}</button></div>
+        ${sel('gender', t('gender'), tx.gender)}${sel('age', t('age'), tx.age)}${sel('education', t('education'), tx.education)}
+        <p class="error" id="terr" role="alert"></p>
+        <button class="btn sun big full" id="score">${t('test_score_btn')}</button>
       </div>
     </section>`;
-    $view.querySelectorAll('.chip').forEach((c) => c.onclick = () => {
-      demo[c.dataset.k] = demo[c.dataset.k] === c.dataset.v ? null : c.dataset.v;
-      $view.querySelectorAll(`.chip[data-k="${c.dataset.k}"]`).forEach((x) => x.classList.toggle('on', x.dataset.v === demo[c.dataset.k]));
-    });
+    $view.querySelectorAll('select[data-k]').forEach((s) => { s.onchange = () => { demo[s.dataset.k] = s.value || null; }; });
     document.getElementById('tqBack').onclick = () => { i = total - 1; question('prev'); };
     document.getElementById('score').onclick = async (ev) => {
+      const missing = questions.findIndex((q) => answers[q.id] === undefined);
+      if (missing !== -1) { i = missing; return question('prev'); }
       ev.target.disabled = true;
       try {
-        const r = await api('/api/test', { answers, lang: state.lang, demographics: demo });
+        const r = await api('/test/api/submit', {
+          user: init.user, gender: demo.gender || null, age: demo.age || null, education: demo.education || null,
+          answers: questions.map((q) => ({ q: q.id, a: answers[q.id] })),
+        });
         store.set('testDraft', null);
-        if (!state.user) store.set('pendingTests', JSON.stringify([...store.json('pendingTests', []), r.id].slice(-5)));
+        const claim = { userId: init.user, claim: init.claim };
+        if (state.account) { try { await api('/api/account/claim', claim); } catch { store.set('pendingTests', JSON.stringify([...store.json('pendingTests', []), claim].slice(-5))); } }
+        else store.set('pendingTests', JSON.stringify([...store.json('pendingTests', []), claim].slice(-5)));
+        state.dash = null;
         result(r);
       } catch (e) { document.getElementById('terr').textContent = e.message; ev.target.disabled = false; }
     };
@@ -512,427 +478,434 @@ async function pageTest() {
 
   function result(r) {
     document.body.classList.remove('test-mode');
-    const dims = Object.entries(r.dims).map(([k, v]) => ({ k, v, ...data.dimensions[k] }));
-    const best = [...dims].sort((a, b) => b.v - a.v)[0];
-    const focus = [...dims].sort((a, b) => a.v - b.v)[0];
-    const levelColor = { low: 'var(--danger)', average: 'var(--warn)', high: 'var(--ok)' }[r.level];
+    document.getElementById('top').hidden = false;
+    const lv = tx.levels[r.title];
+    const title = lv ? lv[0] : r.title;
+    const text = lv ? lv[1] : String(r.interpretation || '').replace(/<p>Want to learn more[\s\S]*$/, '');
+    const pct = Math.round(((r.score - 40) / 160) * 100);
     $view.innerHTML = `<section class="tres">
       <div class="card tres-main">
         <p class="eyebrow">${t('test_your_score')}</p>
-        <div class="score-ring" style="--p:0;--c:${levelColor}"><span><b id="scoreNum">0</b><small>%</small></span></div>
-        <h2>${esc(L(r.label))}</h2>
-        <div class="scale">
-          <div class="scale-track">${data.bands.map((b, j) => `<span class="seg ${b.key}" style="flex:${b.max - (j ? data.bands[j - 1].max : -1)}"></span>`).join('')}</div>
-          <span class="scale-marker" style="left:${r.percent}%"></span>
-          <div class="scale-labels">${data.bands.map((b) => `<span class="${b.key === r.level ? 'on' : ''}">${t('level_' + b.key)}</span>`).join('')}</div>
-        </div>
-        <p class="tres-text">${esc(L(r.text))}</p>
+        <div class="score-ring lv${level(r.title)}" style="--p:0"><span><b id="scoreNum">0</b><small>/ 200</small></span></div>
+        <h2>${esc(title)}</h2>
+        ${r.percentile != null ? `<p class="muted">${t('percentile', { n: r.percentile, count: Number(r.totalObservations || 0).toLocaleString(locale()) })}</p>` : ''}
+        <div class="prose">${safeHtml(text)}</div>
       </div>
-
-      <div class="card">
-        <h3>${t('test_dims_title')}</h3>
-        <div class="dims">${dims.map((d) => `<div class="dim">
-          <div class="dim-head"><span>${d.icon} <strong>${esc(L(d))}</strong></span><span class="dim-val">${d.v}%</span></div>
-          <div class="bar-track"><div class="bar-fill" data-w="${d.v}" style="width:0"></div></div>
-          <p class="small muted">${esc(L(d.tip))}</p></div>`).join('')}</div>
-        <div class="dim-summary">
-          <div><span class="small muted">${t('test_strength')}</span><strong>${best.icon} ${esc(L(best))}</strong></div>
-          <div><span class="small muted">${t('test_focus')}</span><strong>${focus.icon} ${esc(L(focus))}</strong></div>
-        </div>
-        <p class="small faint">${t('test_dims_note')}</p>
-      </div>
-
       <div class="card tres-next">
-        ${state.user
-          ? `<p>${t('test_saved')}</p><a class="btn accent" href="#/app?t=program">${t('test_next_step')}</a>`
-          : `<h3>${t('test_keep_title')}</h3><p class="muted">${t('test_save')}</p><a class="btn accent" href="#/signup">${t('signup_btn')}</a>`}
+        ${state.account
+          ? `<p>${icon('check', 18)} ${t('test_saved')}</p><a class="btn sun full" href="#/today">${t('test_next_step')}</a>`
+          : `<h3>${t('test_keep_title')}</h3><p class="muted">${t('test_keep_text')}</p><a class="btn sun full" href="#/signup">${t('create_account')}</a><a class="btn ghost full" href="#/login">${t('have_account_btn')}</a>`}
         <div class="row">
-          <button class="btn ghost small" id="share">↗ ${t('test_share')}</button>
-          <button class="btn ghost small" id="retake">↺ ${t('test_retake')}</button>
+          <button class="btn ghost small" id="share">${icon('share', 16)} ${t('test_share')}</button>
+          <button class="btn ghost small" id="retake">${icon('redo', 16)} ${t('test_retake')}</button>
         </div>
       </div>
     </section>`;
-    // Animations : compteur, anneau, barres
+    window.scrollTo(0, 0);
     const ring = $view.querySelector('.score-ring');
     const num = document.getElementById('scoreNum');
     const t0 = performance.now();
     const step = (now) => {
       const k = Math.min(1, (now - t0) / 1100);
-      const v = Math.round(r.percent * (1 - Math.pow(1 - k, 3)));
-      num.textContent = v;
-      ring.style.setProperty('--p', v);
+      const e = 1 - Math.pow(1 - k, 3);
+      num.textContent = Math.round(40 + (r.score - 40) * e);
+      ring.style.setProperty('--p', Math.round(pct * e));
       if (k < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
-    setTimeout(() => $view.querySelectorAll('.bar-fill[data-w]').forEach((b) => { b.style.width = b.dataset.w + '%'; }), 200);
-    document.getElementById('retake').onclick = () => { answers = []; saveDraft(); i = 0; document.body.classList.add('test-mode'); question(); };
+    document.getElementById('retake').onclick = () => go('#/test?again=' + Date.now());
     document.getElementById('share').onclick = async () => {
-      const url = 'https://riseselfesteem.com/';
-      const text = t('test_share_text', { p: r.percent, l: L(r.label) });
+      const textShare = t('test_share_text', { s: r.score, l: title });
       try {
-        if (navigator.share) await navigator.share({ title: 'RISE Self-Esteem', text, url });
-        else { await navigator.clipboard.writeText(`${text} ${url}`); toast(t('test_copied')); }
+        if (navigator.share) await navigator.share({ title: 'RISE Self-Esteem', text: textShare, url: SITE + '/test/' });
+        else { await navigator.clipboard.writeText(`${textShare} ${SITE}/test/`); toast(t('copied')); }
       } catch {}
     };
   }
 }
 
-// ---------- Tarifs ----------
-async function pagePricingNative() {
-  $view.innerHTML = `<p class="muted center">${t('iap_loading')}</p>`;
-  const premium = state.user?.premium;
-  let pkgs = [];
-  try { pkgs = await iap.packages(); } catch (e) { toast(e.message); }
-  const plans = state.config.plans;
-  const card = (pkg) => {
-    const id = pkg.packageType === 'ANNUAL' ? 'yearly' : 'monthly';
-    const p = plans[id];
-    const trial = pkg.product.introPrice?.price === 0 || !!pkg.product.defaultOption?.freePhase;
-    return `<div class="card plan ${p.featured ? 'featured' : ''}">
-      ${p.featured ? `<span class="badge">${t('best_value')}</span>` : ''}
-      <h3>${esc(L(p.name))}</h3>
-      <div class="price">${esc(pkg.product.priceString)} <span class="small muted">${id === 'yearly' ? t('per_year') : t('per_month')}</span></div>
-      <ul>${L(p.features).map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
-      ${premium ? '' : `<button class="btn accent" data-pkg="${esc(pkg.identifier)}">${trial ? t('try_free_short') : t('subscribe')}</button>`}
-    </div>`;
-  };
-  $view.innerHTML = `
-    <section class="page-head"><h1>${t('iap_title')}</h1><p class="lead muted">${t('iap_sub')}</p></section>
-    ${premium ? `<p class="card center">${t('already_premium')} <a href="#/account">${t('manage_sub')}</a></p>` : ''}
-    <section class="grid pricing">${pkgs.length ? pkgs.map(card).join('') : `<p class="card muted">${t('iap_none')}</p>`}</section>
-    <div class="center stack">
-      <button class="linkbtn" id="restore">${t('restore')}</button>
-      <p class="small muted">${t('iap_legal', { store: STORE_NAME })}</p>
-      <p class="small">${legalLinks()}</p>
-    </div>`;
-  $view.querySelectorAll('[data-pkg]').forEach((b) => b.onclick = async () => {
-    if (!state.user) return go('#/signup?plan=1');
-    b.disabled = true;
-    try {
-      await iap.plugin.purchasePackage({ aPackage: pkgs.find((x) => x.identifier === b.dataset.pkg) });
-      await iap.sync();
-      toast(t('welcome_premium'));
-      go('#/app');
-    } catch (e) {
-      if (!e?.userCancelled && String(e?.code) !== '1') toast(e?.message || t('err_generic'));
-      b.disabled = false;
-    }
-  });
-  document.getElementById('restore').onclick = restorePurchases;
+// ---------- Today ----------
+async function dashboard(force) {
+  if (!state.dash || force) {
+    state.dash = await api(`/api/app/dashboard?lang=${state.lang}`);
+    state.unread = state.dash.unread;
+  }
+  return state.dash;
 }
-async function restorePurchases() {
-  if (!state.user) return go('#/login');
-  try {
-    await iap.init();
-    await iap.plugin.restorePurchases();
-    await iap.sync();
-    toast(state.user.premium ? t('restored') : t('nothing_restored'));
-    render();
-  } catch (e) { toast(e.message); }
-}
-
-function pagePricing() {
-  if (NATIVE) return pagePricingNative();
-  const plans = state.config.plans;
-  const premium = state.user?.premium;
-  $view.innerHTML = `
-    <section class="page-head"><h1>${t('pricing_title')}</h1><p class="lead muted">${t('pricing_sub')}</p></section>
-    ${state.config.demo ? `<p class="card small notice">${t('demo_notice')}</p>` : ''}
-    <section class="grid pricing">
-      ${['free', 'monthly', 'yearly'].map((id) => {
-        const p = plans[id];
-        let action;
-        if (id === 'free') action = `<a class="btn ghost" href="#/${state.user ? 'app' : 'signup'}">${state.user ? t('my_space') : t('create_account')}</a>`;
-        else if (premium) action = `<a class="btn ghost" href="#/account">${state.user.subscription?.plan === id ? t('your_plan') : t('manage_sub')}</a>`;
-        else action = `<button class="btn accent" data-plan="${id}">${t('try_free')}</button>`;
-        return `<div class="card plan ${p.featured ? 'featured' : ''}">
-          ${p.featured ? `<span class="badge">${t('best_value')}</span>` : ''}
-          <h3>${esc(L(p.name))}</h3>
-          <div class="price">${esc(L(p.price))} <span class="small muted">${esc(L(p.period))}</span></div>
-          <p class="small muted">${esc(L(p.note) || (p.trialDays ? t('trial_then', { d: p.trialDays }) : t('no_card')))}</p>
-          <ul>${L(p.features).map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
-          ${action}
-        </div>`;
-      }).join('')}
-    </section>
-    <p class="small muted center">${t('pricing_foot')}<br>${legalLinks()}</p>`;
-  $view.querySelectorAll('[data-plan]').forEach((b) => b.onclick = async () => {
-    if (!state.user) return go(`#/signup?plan=${b.dataset.plan}`);
-    b.disabled = true;
-    try { location.href = (await api('/api/checkout', { plan: b.dataset.plan })).url; }
-    catch (e) { toast(e.message); b.disabled = false; }
-  });
-}
-
-function pageDemoPayment(params) {
-  const plan = params.get('plan') === 'yearly' ? 'yearly' : 'monthly';
-  const p = state.config.plans[plan];
-  $view.innerHTML = `<div class="card narrow stack"><h2>${t('demo_pay_title')}</h2>
-    <p><strong>${esc(L(p.name))}</strong> — ${esc(L(p.price))} ${esc(L(p.period))}</p>
-    <p class="muted small">${t('demo_pay_text')}</p>
-    <button class="btn accent" id="pay">${t('demo_pay_btn')}</button><a href="#/pricing" class="small">${t('cancel')}</a></div>`;
-  document.getElementById('pay').onclick = async () => {
-    try { setUser((await api('/api/demo/subscribe', { plan })).user); toast(t('welcome_premium')); go('#/app'); }
-    catch (e) { toast(e.message); }
-  };
-}
-
-// ---------- Connexion / inscription ----------
-function pageAuth(signup, params) {
-  $view.innerHTML = `<form class="card narrow" id="f">
-    <h1>${signup ? t('signup_title') : t('login_title')}</h1>
-    ${signup ? `<label for="name">${t('first_name')}</label><input id="name" autocomplete="given-name" maxlength="40">` : ''}
-    <label for="email">${t('contact_email')}</label><input id="email" type="email" autocomplete="email" required>
-    <label for="password">${t('password')}</label><input id="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" minlength="8" required>
-    ${signup ? `<p class="small muted">${t('signup_legal', { terms: `<a href="/${state.lang === 'fr' ? 'cgu' : 'terms'}.html" data-ext>${t('terms')}</a>`, privacy: `<a href="/${state.lang === 'fr' ? 'confidentialite' : 'privacy'}.html" data-ext>${t('privacy')}</a>` })}</p>` : ''}
-    <p class="error" id="err"></p>
-    <button class="btn accent full">${signup ? t('signup_btn') : t('login_btn')}</button>
-    <p class="small muted center">${signup ? `${t('have_account')} <a href="#/login">${t('nav_login')}</a>` : `${t('no_account')} <a href="#/signup">${t('signup_link')}</a>`}</p>
-  </form>`;
-  document.getElementById('f').onsubmit = async (ev) => {
-    ev.preventDefault();
-    const v = (id) => document.getElementById(id)?.value;
-    try {
-      const { user } = await api(signup ? '/api/register' : '/api/login', {
-        name: v('name'), email: v('email'), password: v('password'), lang: state.lang, pendingTests: signup ? store.json('pendingTests', []) : undefined,
-      });
-      if (signup) store.set('pendingTests', null);
-      setUser(user);
-      if (params.get('plan') && !user.premium) { go('#/pricing'); toast(t('choose_plan')); } else go('#/app');
-    } catch (e) { document.getElementById('err').textContent = e.message; }
-  };
-}
-
-// ---------- Espace membre ----------
-const TABS = [['today', 'tab_today'], ['program', 'tab_program'], ['audio', 'tab_audio'], ['book', 'tab_book'], ['coach', 'tab_coach'], ['journal', 'tab_journal'], ['progress', 'tab_progress']];
-
-async function pageApp(params) {
-  if (!state.user) return go('#/login');
-  const tab = params.get('t') || 'today';
-  $view.innerHTML = `
-    <div class="app-head"><h1>${esc(t('hello', { name: state.user.name }))} ${state.user.premium ? '<span class="pill">Premium</span>' : ''}</h1></div>
-    <nav class="tabs">${TABS.map(([id, k]) => `<a href="#/app?t=${id}" class="${id === tab ? 'active' : ''}">${t(k)}${id === 'coach' && state.user.unread ? ` <span class="dot">${state.user.unread}</span>` : ''}</a>`).join('')}</nav>
-    <div id="tab"><p class="muted">…</p></div>`;
-  const el = document.getElementById('tab');
-  const fn = { today: tabToday, program: tabProgram, audio: tabAudio, book: tabBook, coach: tabCoach, journal: tabJournal, progress: tabProgress }[tab] || tabToday;
-  try {
-    if (['today', 'program', 'journal', 'progress'].includes(tab)) state.dash = await api('/api/dashboard');
-    await fn(el, state.dash);
-  } catch (e) { toast(e.message); }
-  document.querySelector('.tabs a.active')?.scrollIntoView({ inline: 'center', block: 'nearest' });
-}
-
 function journalForm() {
-  return `<form class="card" id="jf"><h3>${t('journal_title')}</h3>
-    ${[1, 2, 3].map((i) => `<input class="g" placeholder="${i}. …" maxlength="300">`).join('')}
-    <label for="note">${t('journal_note')}</label><textarea id="note" maxlength="2000"></textarea>
-    <p class="error" id="jerr"></p><button class="btn">${t('save')}</button></form>`;
+  return `<form class="card form" id="jf"><h3>${icon('pen', 20)} ${t('journal_title')}</h3><p class="small muted">${t('journal_sub')}</p>
+    ${[1, 2, 3].map((n) => `<input class="g" placeholder="${n}. …" maxlength="300" aria-label="${t('journal_title')} ${n}">`).join('')}
+    <label>${t('journal_note')}<textarea id="note" maxlength="2000" rows="3"></textarea></label>
+    <p class="error" id="jerr" role="alert"></p><button class="btn">${t('save')}</button></form>`;
 }
-function bindJournalForm(el) {
+function bindJournal(el) {
   el.querySelector('#jf').onsubmit = async (ev) => {
     ev.preventDefault();
     try {
-      await api('/api/journal', { gratitudes: [...el.querySelectorAll('.g')].map((i) => i.value), note: el.querySelector('#note').value });
+      await api('/api/app/journal', { gratitudes: [...el.querySelectorAll('.g')].map((i) => i.value), note: el.querySelector('#note').value });
       toast(t('journal_saved'));
-      rerender();
+      await dashboard(true);
+      render();
     } catch (e) { el.querySelector('#jerr').textContent = e.message; }
   };
 }
-
-function tabToday(el, d) {
-  const todayMood = d.moods.find((m) => m.date === new Date().toISOString().slice(0, 10));
+async function pageToday() {
+  if (!state.account) return go('#/');
+  loading();
+  const d = await dashboard();
+  const a = state.account;
+  const todayMood = d.moods.find((m) => m.date === todayKey());
   const next = d.program.find((p) => !p.done);
-  const lastTest = d.tests.slice(-1)[0];
-  el.innerHTML = `<div class="stack">
-    <div class="card affirmation">« ${esc(L(d.affirmation))} »</div>
+  const doneCount = d.program.filter((p) => p.done).length;
+  const last = d.tests[d.tests.length - 1];
+  const tx = last ? await testTexts().catch(() => null) : null;
+  $view.innerHTML = `<div class="stack">
+    <header class="hello"><h1>${esc(a.name ? t('hello', { name: a.name }) : t('hello_anon'))}</h1>${a.premium ? `<span class="pill sun">${icon('star', 14)} Premium</span>` : ''}</header>
+    <div class="card affirmation"><span class="eyebrow">${t('affirmation')}</span><p>${esc(d.affirmation)}</p></div>
     ${next ? `<div class="card action-card"><p class="eyebrow">${t('action_of_day', { n: next.day })}</p>${next.locked
-      ? `<p class="muted">${t('unlock_program')}</p><a class="btn small" href="#/pricing">${t('see_pricing')}</a>`
-      : `<h2>${esc(L(next.text))}</h2><button class="btn accent" id="doneDay">${t('done_btn')}</button>`}</div>` : ''}
+      ? `<p>${t('unlock_program')}</p><a class="btn small" href="#/premium">${t('see_premium')}</a>`
+      : `<h2>${esc(next.text)}</h2><button class="btn sun" id="doneDay">${icon('check', 18)} ${t('done_btn')}</button>`}
+      <a class="link-row" href="#/program">${t('program_title', { d: doneCount })} ${icon('arrow', 16)}</a></div>`
+      : `<div class="card action-card"><h2>${t('program_done')}</h2><a class="link-row" href="#/program">${t('program_see')} ${icon('arrow', 16)}</a></div>`}
     <div class="card"><h3>${t('mood_q')}</h3>
-      <div class="moods">${MOODS.map((m, i) => `<button data-s="${i + 1}" class="${todayMood?.score === i + 1 ? 'on' : ''}" aria-label="${i + 1}/5">${m}</button>`).join('')}</div></div>
-    ${lastTest ? '' : `<a class="card cta-card" href="#/test"><strong>${t('gauge_title')}</strong><span>${t('hero_cta_test')} →</span></a>`}
+      <div class="moods">${[1, 2, 3, 4, 5].map((n) => `<button data-s="${n}" class="m${n} ${todayMood?.score === n ? 'on' : ''}" aria-label="${t('mood_' + n)}" aria-pressed="${todayMood?.score === n}">${face(n)}</button>`).join('')}</div></div>
+    ${last ? `<a class="card test-card" href="#/progress"><span class="eyebrow">${t('last_test')}</span><span class="test-score"><b>${last.score}</b>/200</span><span>${esc(tx?.levels?.[last.title]?.[0] || last.title)} · ${fmtShort(last.date * 1000)}</span>${icon('arrow', 18)}</a>`
+      : `<a class="card cta-card" href="#/test">${icon('target', 24)}<span><b>${t('cta_test')}</b><span>${t('test_meta')}</span></span>${icon('arrow', 18)}</a>`}
     ${journalForm()}
   </div>`;
-  el.querySelectorAll('.moods button').forEach((b) => b.onclick = async () => {
-    await api('/api/mood', { score: Number(b.dataset.s) });
-    toast(t('mood_saved'));
-    rerender();
-  });
-  bindJournalForm(el);
-  const btn = el.querySelector('#doneDay');
-  if (btn) btn.onclick = async () => { await api('/api/program', { day: next.day, done: true }); toast(t('bravo')); rerender(); };
-}
-
-function tabProgram(el, d) {
-  const done = d.program.filter((p) => p.done).length;
-  el.innerHTML = `<div class="card"><h3>${t('program_title', { d: done })}</h3>
-    <div class="bar-track"><div class="bar-fill" style="width:${(done / 30) * 100}%"></div></div>
-    <ul class="program">${d.program.map((p) => `<li class="${p.done ? 'done' : ''}">
-      <span class="day">${t('day', { n: p.day })}</span>
-      ${p.locked ? `<span class="muted">${t('locked_premium')}</span>` : `<span class="grow">${esc(L(p.text))}</span><input type="checkbox" data-day="${p.day}" ${p.done ? 'checked' : ''} aria-label="${t('day', { n: p.day })}">`}
-    </li>`).join('')}</ul></div>
-    ${state.user.premium ? '' : upsell(t('program_upsell'))}`;
-  el.querySelectorAll('[data-day]').forEach((c) => c.onchange = async () => { await api('/api/program', { day: Number(c.dataset.day), done: c.checked }); rerender(); });
-}
-
-const byLang = (list) => { const l = list.filter((x) => !x.lang || x.lang === state.lang); return l.length ? l : list; };
-
-async function tabAudio(el) {
-  const audios = byLang((await api('/api/audios')).audios);
-  el.innerHTML = `<div class="stack">
-    <div class="card player" id="player" hidden><p class="eyebrow">${t('now_playing')}</p><h3 id="ptitle"></h3><audio id="audio" controls preload="metadata"></audio></div>
-    ${audios.length ? `<div class="list">${audios.map((a) => `
-      <button class="card audio-item ${a.locked ? 'locked' : ''}" data-id="${a.id}" ${a.locked ? 'disabled' : ''}>
-        <span class="play">${a.locked ? '🔒' : '▶'}</span>
-        <span class="grow"><strong>${esc(a.title)}</strong><span class="small muted">${a.minutes ? t('minutes', { n: a.minutes }) : ''}${a.free ? ` · ${t('free_badge')}` : ''}</span>${a.description ? `<span class="small muted">${esc(a.description)}</span>` : ''}</span>
-      </button>`).join('')}</div>` : `<p class="card muted">${t('audio_empty')}</p>`}
-    ${state.user.premium || !audios.some((a) => a.locked) ? '' : upsell(t('audio_upsell'))}
-  </div>`;
-  const audio = el.querySelector('#audio');
-  el.querySelectorAll('.audio-item:not(.locked)').forEach((b) => b.onclick = () => {
-    const a = audios.find((x) => x.id === b.dataset.id);
-    el.querySelector('#player').hidden = false;
-    el.querySelector('#ptitle').textContent = a.title;
-    audio.src = media(a.url);
-    audio.play().catch(() => {});
-    el.querySelectorAll('.audio-item').forEach((x) => x.classList.toggle('playing', x === b));
-    if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: a.title, artist: 'RISE Self-Esteem · Dr. Sam Nassif' });
-  });
-}
-
-async function tabBook(el) {
-  const chapters = byLang((await api('/api/chapters')).chapters);
-  el.innerHTML = `<div class="card"><h3>${t('book_title')}</h3>
-    ${chapters.length ? `<ol class="toc">${chapters.map((c, i) => `<li>${c.locked
-      ? `<span class="muted">${t('chapter', { n: i + 1 })} · ${esc(c.title)} 🔒</span>`
-      : `<a href="#/read?id=${c.id}">${t('chapter', { n: i + 1 })} · ${esc(c.title)}</a>`}</li>`).join('')}</ol>` : `<p class="muted">${t('book_empty')}</p>`}
-  </div>${state.user.premium || !chapters.some((c) => c.locked) ? '' : upsell(t('book_upsell'))}`;
-}
-
-async function pageRead(params) {
-  if (!state.user) return go('#/login');
-  try {
-    const [{ chapter }, { chapters }] = await Promise.all([api(`/api/chapter?id=${encodeURIComponent(params.get('id'))}`), api('/api/chapters')]);
-    const list = byLang(chapters);
-    const idx = list.findIndex((c) => c.id === chapter.id);
-    const next = list[idx + 1];
-    $view.innerHTML = `<article class="article reader"><a href="#/app?t=book" class="small">← ${t('toc')}</a>
-      <p class="eyebrow">${t('chapter', { n: idx + 1 })}</p><h1>${esc(chapter.title)}</h1>
-      <div class="prose">${md(chapter.body)}</div>
-      ${next ? (next.locked ? upsell(t('book_upsell')) : `<a class="btn" href="#/read?id=${next.id}">${t('next_chapter')} →</a>`) : ''}</article>`;
-    store.set('lastChapter', chapter.id);
-  } catch (e) { toast(e.message); go('#/app?t=book'); }
-}
-
-async function tabCoach(el) {
-  const { messages, canWrite } = await api('/api/messages');
-  if (state.user.unread) { state.user.unread = 0; renderChrome(); document.querySelector('.tabs a.active .dot')?.remove(); }
-  el.innerHTML = `<div class="card chat">
-    <div class="chat-head"><img src="img/coach.webp" alt="" width="56" height="56"><div><h3>${t('coach_chat_title')}</h3><p class="small muted">${t('coach_chat_intro')}</p></div></div>
-    <div class="messages" id="msgs">${messages.length ? messages.map((m) => `<div class="msg ${m.from}"><div class="bubble">${esc(m.text).replace(/\n/g, '<br>')}</div><span class="small muted">${m.from === 'coach' ? t('coach_name') : t('you')} · ${fmtTime(m.at)}</span></div>`).join('') : `<p class="muted center">${t('coach_chat_empty')}</p>`}</div>
-    ${canWrite ? `<form id="mf" class="composer"><textarea id="mt" maxlength="3000" placeholder="${t('coach_chat_ph')}" required></textarea><button class="btn accent">${t('send')}</button></form>
-      <p class="small muted">${t('coach_chat_warning')}</p>` : upsell(t('coach_chat_upsell'))}
-  </div>`;
-  const box = el.querySelector('#msgs');
-  box.scrollTop = box.scrollHeight;
-  const f = el.querySelector('#mf');
-  if (f) f.onsubmit = async (ev) => {
-    ev.preventDefault();
-    try { await api('/api/messages', { text: el.querySelector('#mt').value }); rerender(); } catch (e) { toast(e.message); }
+  $view.querySelectorAll('.moods button').forEach((b) => { b.onclick = async () => {
+    try { await api('/api/app/mood', { score: Number(b.dataset.s) }); toast(t('mood_saved')); await dashboard(true); render(); } catch (e) { toast(e.message); }
+  }; });
+  bindJournal($view);
+  const btn = document.getElementById('doneDay');
+  if (btn) btn.onclick = async () => {
+    btn.disabled = true;
+    try { await api('/api/app/program', { day: next.day, done: true }); toast(t('bravo')); await dashboard(true); render(); } catch (e) { toast(e.message); btn.disabled = false; }
   };
 }
 
-function tabJournal(el, d) {
-  el.innerHTML = `<div class="stack">${journalForm()}
-    <div class="card"><h3>${t('journal_entries')}</h3>
-      ${d.entries.length ? d.entries.map((e) => `<div class="entry">
-        <div class="small muted">${fmtDate(e.at)} · <button class="linkbtn" data-del="${e.id}">${t('delete')}</button></div>
+async function pageProgram() {
+  if (!state.account) return go('#/');
+  loading();
+  const d = await dashboard();
+  const done = d.program.filter((p) => p.done).length;
+  const open = d.program.filter((p) => !p.locked);
+  const locked = d.program.filter((p) => p.locked);
+  $view.innerHTML = `${head(t('program_name'), t('program_sub'), '#/today')}
+    <div class="card"><p class="small muted">${t('program_title', { d: done })}</p><div class="bar-track"><div class="bar-fill" style="width:${(done / d.program.length) * 100}%"></div></div>
+    <ul class="program">${open.map((p) => `<li class="${p.done ? 'done' : ''}">
+      <span class="day">${p.day}</span>
+      <label class="grow"><input type="checkbox" data-day="${p.day}" ${p.done ? 'checked' : ''}> <span>${esc(p.text)}</span></label>
+    </li>`).join('')}${locked.length ? `<li class="locked"><span class="day">${icon('lock', 15)}</span><a class="grow" href="#/premium">${t('locked_days', { a: locked[0].day, b: locked[locked.length - 1].day })}</a></li>` : ''}</ul></div>
+    ${state.account.premium ? '' : upsell(t('program_upsell'))}`;
+  $view.querySelectorAll('[data-day]').forEach((c) => { c.onchange = async () => {
+    try { await api('/api/app/program', { day: Number(c.dataset.day), done: c.checked }); await dashboard(true); render(); } catch (e) { toast(e.message); c.checked = !c.checked; }
+  }; });
+}
+
+// ---------- Progress: tests, premium report, mood, journal ----------
+async function pageProgress() {
+  if (!state.account) return go('#/');
+  loading();
+  const [d, tx] = await Promise.all([dashboard(), testTexts().catch(() => ({ levels: {} }))]);
+  const tests = d.tests;
+  const days = [];
+  for (let k = d.historyDays - 1; k >= 0; k--) { const x = new Date(Date.now() - k * 864e5); days.push(`${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`); }
+  const byDate = Object.fromEntries(d.moods.map((m) => [m.date, m.score]));
+  const avg = d.moods.length ? (d.moods.reduce((s, m) => s + m.score, 0) / d.moods.length).toLocaleString(locale(), { maximumFractionDigits: 1 }) : '·';
+  const last = tests[tests.length - 1];
+  const lvName = (x) => tx.levels?.[x.title]?.[0] || x.title;
+  $view.innerHTML = `${head(t('tab_progress'), t('progress_sub'))}
+  <div class="stack">
+    <div class="card"><h3>${t('progress_tests')}</h3>
+      ${tests.length ? `<div class="chart tests" role="img" aria-label="${t('progress_tests')}">${tests.slice(-10).map((x) => `<div class="col"><div class="bar lv${level(x.title)}" style="height:${Math.max(6, ((x.score - 40) / 160) * 100)}%"><span>${x.score}</span></div><span class="small muted">${fmtShort(x.date * 1000)}</span></div>`).join('')}</div>
+        <p><b>${last.score}/200</b> · ${esc(lvName(last))}${last.percentile != null ? ` · ${t('percentile_short', { n: last.percentile })}` : ''}</p>
+        ${tests.length > 1 ? `<p class="small muted">${t('since_first', { d: signed(last.score - tests[0].score), n: tests.length })}</p>` : ''}`
+        : `<p class="muted">${t('progress_no_test')}</p>`}
+      <a class="btn small" href="#/test">${icon('redo', 16)} ${tests.length ? t('test_retake') : t('cta_test')}</a></div>
+    <div id="report"></div>
+    <div class="card"><h3>${t('progress_mood', { d: d.historyDays })}</h3>
+      <p class="small muted">${t("average")} ${avg} / 5 · ${t("checkins", { n: d.moods.length })}</p>
+      <div class="chart mood">${days.map((day) => byDate[day] ? `<div class="bar m${byDate[day]}" style="height:${byDate[day] * 20}%" title="${fmtDate(day)}"></div>` : '<div class="bar empty"></div>').join('')}</div></div>
+    <a class="card link-card" href="#/journal">${icon('pen', 22)}<span><b>${t('journal_entries')}</b><span>${t('journal_count', { n: d.entries.length })}</span></span>${icon('arrow', 18)}</a>
+    ${state.account.premium ? '' : upsell(t('progress_upsell'))}
+  </div>`;
+  if (state.account.premium && tests.length) report(document.getElementById('report'), tx).catch(() => {});
+}
+// Level 1..5 from the result's name given by the site (its thresholds stay on the site)
+const LEVELS = ['very low self-esteem', 'low self-esteem', 'average self-esteem', 'high self-esteem', 'very high self-esteem'];
+const level = (title) => LEVELS.indexOf(String(title || '').toLowerCase().replace('self esteem', 'self-esteem')) + 1 || 3;
+const signed = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
+async function report(box, tx) {
+  const { report: rep } = await api(`/api/premium/report?lang=${state.lang}`);
+  if (!rep.tests) return;
+  const text = (it) => tx.q?.[String(it.q)] || it.text;
+  const said = (i) => tx.likert?.[i] ?? '';
+  const list = (title, items, line) => (items.length ? `<h4>${title}</h4><ul class="items">${items.map((it) => `<li class="${line === 'moved' ? (it.after > it.before ? 'up' : 'down') : ''}">${esc(text(it))}<small>${line === 'moved' ? `${esc(said(it.answerBefore))} → <b>${esc(said(it.answerAfter))}</b>` : `${t('you_answered')} ${esc(said(it.answer))}`}</small></li>`).join('')}</ul>` : '');
+  box.innerHTML = `<div class="card report"><h3>${icon('star', 18)} ${t('report_title')}</h3>
+    ${rep.advice ? `<p class="advice">${esc(rep.advice)}</p>` : ''}
+    ${list(t('strengths'), rep.strengths, 'answer')}${list(t('work_on'), rep.work, 'answer')}${list(t('changed'), rep.moved, 'moved')}</div>`;
+}
+
+async function pageJournal() {
+  if (!state.account) return go('#/');
+  loading();
+  const d = await dashboard();
+  $view.innerHTML = `${head(t('journal_entries'), '', '#/progress')}<div class="stack">${journalForm()}
+    <div class="card">${d.entries.length ? d.entries.map((e) => `<div class="entry">
+        <div class="small muted">${fmtTime(e.at * 1000)} · <button class="linkbtn" data-del="${e.id}">${t('delete')}</button></div>
         ${e.gratitudes.length ? `<ul>${e.gratitudes.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
-        ${e.note ? `<p>${esc(e.note)}</p>` : ''}</div>`).join('') : `<p class="muted">${t('journal_empty')}</p>`}
+        ${e.note ? `<p>${esc(e.note)}</p>` : ''}</div>`).join('') : empty('pen', t('journal_empty'))}
     </div>
     ${d.hiddenEntries ? upsell(t('journal_hidden', { n: d.hiddenEntries })) : ''}
   </div>`;
-  bindJournalForm(el);
-  el.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
-    if (b.dataset.confirm) { await api('/api/journal/delete', { id: b.dataset.del }); rerender(); }
-    else { b.dataset.confirm = '1'; b.textContent = t('confirm_delete'); }
-  });
+  bindJournal($view);
+  $view.querySelectorAll('[data-del]').forEach((b) => { b.onclick = async () => {
+    if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = t('confirm_delete'); return; }
+    await api('/api/app/journal-delete', { id: Number(b.dataset.del) }).catch((e) => toast(e.message));
+    await dashboard(true); render();
+  }; });
 }
 
-function tabProgress(el, d) {
-  const days = [];
-  for (let i = d.historyDays - 1; i >= 0; i--) days.push(new Date(Date.now() - i * 864e5).toISOString().slice(0, 10));
-  const byDate = Object.fromEntries(d.moods.map((m) => [m.date, m.score]));
-  const avg = d.moods.length ? (d.moods.reduce((s, m) => s + m.score, 0) / d.moods.length).toFixed(1) : '—';
-  const tests = d.tests;
-  el.innerHTML = `<div class="stack">
-    <div class="card"><h3>${t('progress_tests')}</h3>
-      ${tests.length ? `<div class="chart tests">${tests.slice(-12).map((x) => `<div class="col"><div class="bar ${x.level}" style="height:${Math.max(x.percent, 4)}%"><span>${x.percent}</span></div><span class="small muted">${new Date(x.date).toLocaleDateString(state.lang, { day: 'numeric', month: 'short' })}</span></div>`).join('')}</div>
-        <p class="small muted">${t('level_' + tests[tests.length - 1].level)} · ${tests[tests.length - 1].percent}%</p>` : `<p class="muted">${t('progress_no_test')}</p>`}
-      <a class="btn small" href="#/test">${tests.length ? t('test_retake') : t('take_test')}</a></div>
-    <div class="card"><h3>${t('progress_mood', { d: d.historyDays })}</h3>
-      <p class="small muted">${t('average')} : ${avg} / 5 · ${t('checkins', { n: d.moods.length })}</p>
-      <div class="chart mood">${days.map((day) => byDate[day]
-        ? `<div class="bar" style="height:${byDate[day] * 20}%" title="${fmtDate(day)} : ${MOODS[byDate[day] - 1]}"></div>`
-        : '<div class="bar empty"></div>').join('')}</div></div>
-    ${state.user.premium ? '' : upsell(t('progress_upsell'))}
+// ---------- Library: audio, book, blog ----------
+async function pageLibrary() {
+  loading();
+  const [au, ch, po] = await Promise.all([api(`/api/app/audios?lang=${state.lang}`), api(`/api/app/chapters?lang=${state.lang}`), api(`/api/app/posts?lang=${state.lang}`)].map((p) => p.catch(() => null)));
+  const card = (href, ic, title, sub) => `<a class="card link-card" href="${href}">${icon(ic, 24)}<span><b>${title}</b><span>${sub}</span></span>${icon('arrow', 18)}</a>`;
+  $view.innerHTML = `${head(t('tab_library'), t('library_sub'), state.account ? '' : '#/')}<div class="stack">
+    ${card('#/audio', 'headphones', t('audio_title'), t('count_items', { n: au?.audios.length ?? 0 }))}
+    ${card('#/book', 'book', t('book_title'), t('count_chapters', { n: ch?.chapters.length ?? 0 }))}
+    ${card('#/blog', 'news', t('nav_blog'), t('count_posts', { n: po?.posts.length ?? 0 }))}
+    <div class="coach-card card"><img src="img/coach.webp" alt="" width="1124" height="864" loading="lazy"><div><b>Dr. Samir Nassif, Ph.D. PCC</b><p class="small">${t('coach_bio')}</p></div></div>
   </div>`;
 }
 
-// ---------- Compte ----------
-function subscriptionBlock(u) {
-  const s = u.subscription;
-  if (!u.premium || !s) {
-    return `<p>${t('plan_free')}</p><a class="btn accent" href="#/pricing">${t('go_premium')}</a>
-      ${u.hasBilling && !NATIVE && !state.config.demo ? `<button class="btn ghost" id="portal">${t('invoices')}</button>` : ''}
-      ${NATIVE ? `<button class="linkbtn" id="restore">${t('restore')}</button>` : ''}`;
-  }
-  const planName = t(`plan_${s.plan}`) || 'Premium';
-  const end = s.currentPeriodEnd ? fmtDate(s.currentPeriodEnd * 1000) : null;
-  let info = `<p><strong>${planName}</strong> — ${t('st_' + s.status)}</p>`;
-  if (end) info += `<p class="muted small">${t(s.cancelAtPeriodEnd ? 'ends_on' : s.status === 'trialing' ? 'trial_ends' : 'renews_on', { d: end })}</p>`;
-  if (s.source === 'manual') return info;
-  if (s.source === 'store' && NATIVE) return info + `<button class="btn ghost" id="manageStore">${t('manage_sub')}</button>`;
-  if (s.source === 'store') return info + `<p class="small muted">${t('sub_from_store', { where: t(s.store === 'APP_STORE' ? 'where_apple' : 'where_google') })}</p>`;
-  if (NATIVE) return info + `<p class="small muted">${t('sub_from_web')}</p>`;
-  return info + (state.config.demo ? `<button class="btn ghost" id="cancelDemo">${t('cancel_demo')}</button>` : `<button class="btn ghost" id="portal">${t('manage_sub')}</button>`);
+async function pageAudio() {
+  loading();
+  const { audios } = await api(`/api/app/audios?lang=${state.lang}`);
+  $view.innerHTML = `${head(t('audio_title'), t('audio_sub'), '#/library')}<div class="stack">
+    <div class="card player" id="player" hidden><p class="eyebrow">${t('now_playing')}</p><h3 id="ptitle"></h3><audio id="audio" controls preload="metadata"></audio></div>
+    ${audios.length ? `<div class="list">${audios.map((a) => `
+      <button class="card audio-item ${a.locked || !a.url ? 'locked' : ''}" data-id="${a.id}">
+        <span class="play">${icon(a.locked ? 'lock' : 'play', 18)}</span>
+        <span class="grow"><b>${esc(a.title)}</b><span class="small muted">${a.minutes ? t('minutes', { n: a.minutes }) : ''}${a.free ? ` · ${t('free_badge')}` : ''}</span>${a.description ? `<span class="small muted">${esc(a.description)}</span>` : ''}</span>
+      </button>`).join('')}</div>` : empty('headphones', t('audio_empty'))}
+    ${state.account?.premium || !audios.some((a) => a.locked) ? '' : upsell(t('audio_upsell'))}
+  </div>`;
+  const audio = document.getElementById('audio');
+  $view.querySelectorAll('.audio-item').forEach((b) => { b.onclick = () => {
+    const a = audios.find((x) => String(x.id) === b.dataset.id);
+    if (a.locked) return go('#/premium');
+    if (!a.url) return go('#/login');
+    document.getElementById('player').hidden = false;
+    document.getElementById('ptitle').textContent = a.title;
+    audio.src = a.url;
+    audio.play().catch(() => {});
+    $view.querySelectorAll('.audio-item').forEach((x) => x.classList.toggle('playing', x === b));
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: a.title, artist: 'RISE Self-Esteem · Dr. Samir Nassif', artwork: [{ src: 'icons/icon-512.webp', sizes: '512x512', type: 'image/webp' }] });
+  }; });
 }
 
-function pageAccount(params) {
-  if (!state.user) return go('#/login');
-  const u = state.user;
-  const s = u.subscription;
-  const storeActive = s?.source === 'store' && u.premium && !s.cancelAtPeriodEnd;
-  if (params.get('payment') === 'ok') toast(t('payment_ok'));
-  $view.innerHTML = `<div class="stack narrow-wide">
-    <div class="card"><h2>${t('account_title')}</h2><p>${esc(u.name)}<br><span class="muted">${esc(u.email)}</span></p>
-      <div class="row"><label for="langSel" class="inline">${t('language')}</label><select id="langSel" style="max-width:160px"><option value="en">English</option><option value="fr" ${state.lang === 'fr' ? 'selected' : ''}>Français</option></select></div>
-      <button class="btn ghost small" id="logout">${t('logout')}</button></div>
-    <div class="card stack"><h3>${t('subscription')}</h3>${subscriptionBlock(u)}</div>
-    ${NATIVE ? `<form class="card" id="rem"><h3>${t('reminder_title')}</h3><p class="small muted">${t('reminder_text')}</p>
-      <label for="remTime">${t('time')}</label><input id="remTime" type="time" value="${esc(store.get('reminder') || '20:00')}" style="max-width:160px">
-      <div class="row"><button class="btn small">${store.get('reminder') ? t('update') : t('enable')}</button>
-      ${store.get('reminder') ? `<button type="button" class="btn ghost small" id="remOff">${t('disable')}</button>` : ''}</div></form>` : ''}
-    <p class="small muted center">${legalLinks()} · <a href="#/contact">${t('nav_contact')}</a></p>
-    <form class="card" id="del"><h3>${t('delete_title')}</h3>
-      <p class="small muted">${t('delete_text')}${s?.source === 'store' ? '' : t('delete_text_sub')}.</p>
-      ${storeActive ? `<p class="small error">${t('delete_store_warning', { store: s.store === 'APP_STORE' ? 'App Store' : 'Google Play' })}</p>` : ''}
-      <label for="pw">${t('password')}</label><input id="pw" type="password" required autocomplete="current-password">
-      <p class="error" id="derr"></p><button class="btn ghost danger">${t('delete_btn')}</button></form>
+async function pageBook() {
+  loading();
+  const { chapters } = await api(`/api/app/chapters?lang=${state.lang}`);
+  $view.innerHTML = `${head(t('book_title'), t('book_sub'), '#/library')}
+    <div class="card">${chapters.length ? `<ol class="toc">${chapters.map((c, i) => `<li>${c.locked
+      ? `<a href="#/premium" class="locked"><span>${t('chapter', { n: i + 1 })}</span>${esc(c.title)} ${icon('lock', 15)}</a>`
+      : `<a href="#/read?id=${c.id}"><span>${t('chapter', { n: i + 1 })}</span>${esc(c.title)}</a>`}</li>`).join('')}</ol>` : empty('book', t('book_empty'))}
+    </div>${state.account?.premium || !chapters.some((c) => c.locked) ? '' : upsell(t('book_upsell'))}`;
+}
+async function pageRead(params) {
+  loading();
+  try {
+    const [{ chapter }, { chapters }] = await Promise.all([api(`/api/app/chapter?id=${encodeURIComponent(params.get('id'))}`), api(`/api/app/chapters?lang=${state.lang}`)]);
+    const idx = chapters.findIndex((c) => c.id === chapter.id);
+    const next = chapters[idx + 1];
+    $view.innerHTML = `<article class="article">${head(esc(chapter.title), t('chapter', { n: idx + 1 }), '#/book')}
+      <div class="prose card">${md(chapter.body)}</div>
+      ${next ? (next.locked ? upsell(t('book_upsell')) : `<a class="btn sun" href="#/read?id=${next.id}">${t('next_chapter')} ${icon('arrow', 18)}</a>`) : ''}</article>`;
+  } catch (e) { toast(e.message); go(e.code === 'not_premium' ? '#/premium' : '#/book'); }
+}
+
+const postCard = (p) => `<a class="card post-card" href="#/post?slug=${encodeURIComponent(p.slug)}">
+  ${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : ''}
+  <div><p class="small muted">${fmtDate(p.date * 1000)}</p><h3>${esc(p.title)}</h3>${p.excerpt ? `<p class="muted">${esc(p.excerpt)}</p>` : ''}</div></a>`;
+async function pageBlog() {
+  loading();
+  const { posts } = await api(`/api/app/posts?lang=${state.lang}`);
+  $view.innerHTML = `${head(t('nav_blog'), t('blog_sub'), state.account ? '#/library' : '#/')}<div class="stack">${posts.length ? posts.map(postCard).join('') : empty('news', t('blog_empty'))}</div>`;
+}
+async function pagePost(params) {
+  loading();
+  try {
+    const { post } = await api(`/api/app/post?slug=${encodeURIComponent(params.get('slug'))}`);
+    $view.innerHTML = `<article class="article">${head(esc(post.title), fmtDate(post.date * 1000), '#/blog')}
+      ${post.image ? `<img class="cover" src="${esc(post.image)}" alt="">` : ''}
+      <div class="prose card">${md(post.body)}</div></article>`;
+  } catch { go('#/blog'); }
+}
+
+// ---------- Messages with Dr. Nassif ----------
+async function pageCoach() {
+  if (!state.account) return go('#/login');
+  loading();
+  const { messages } = await api('/api/premium/messages');
+  const premium = state.account.premium;
+  state.unread = 0;
+  chrome('/coach');
+  $view.innerHTML = `<div class="card chat">
+    <div class="chat-head"><img src="img/coach-face.webp" alt="" width="56" height="56"><div><h2>Dr. Samir Nassif</h2><p class="small muted">${t('coach_chat_intro')}</p></div></div>
+    <div class="messages" id="msgs">${messages.length ? messages.map((m) => `<div class="msg ${m.from}"><div class="bubble">${esc(m.body).replace(/\n/g, '<br>')}</div><span class="small muted">${m.from === 'coach' ? 'Dr. Samir Nassif' : t('you')} · ${fmtTime(m.date * 1000)}</span></div>`).join('') : `<p class="muted center">${premium ? t('coach_chat_empty') : t('coach_chat_locked')}</p>`}</div>
+    ${premium ? `<form id="mf" class="composer"><textarea id="mt" maxlength="3000" rows="2" placeholder="${t('coach_chat_ph')}" required aria-label="${t('coach_chat_ph')}"></textarea><button class="btn sun icon-only" aria-label="${t('send')}">${icon('send', 20)}</button></form>
+      <p class="small muted">${t('coach_chat_warning')}</p>` : upsell(t('coach_chat_upsell'))}
+  </div>`;
+  const box = document.getElementById('msgs');
+  box.scrollTop = box.scrollHeight;
+  const f = document.getElementById('mf');
+  if (f) f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const b = f.querySelector('button');
+    b.disabled = true;
+    try { await api('/api/premium/messages', { body: document.getElementById('mt').value }); render(); } catch (e) { toast(e.message); b.disabled = false; }
+  };
+}
+
+// ---------- Premium ----------
+async function pagePremium() {
+  loading();
+  const offer = state.config?.offer || {};
+  const a = state.account;
+  const features = `<ul class="checks">${(offer.features || []).map((f) => `<li>${icon('check', 18)} ${esc(f)}</li>`).join('')}</ul>`;
+  const top = `${head(esc(offer.title || 'RISE Premium'), esc(offer.lead || ''), a ? '#/account' : '#/')}`;
+  if (a?.premium) {
+    $view.innerHTML = `${top}<div class="card">${features}<p class="pill sun">${icon('star', 14)} ${t('already_premium')}</p><p class="muted">${premiumLine(a)}</p><a class="btn" href="#/account">${t('manage_sub')}</a></div>`;
+    return;
+  }
+  if (!NATIVE) {
+    // In a browser (tests), subscribing happens on the website with Stripe
+    $view.innerHTML = `${top}<div class="card">${features}<a class="btn sun full" href="${esc(sitePage('/premium/'))}" data-ext>${t('web_subscribe')} ${icon('ext', 16)}</a><p class="small muted">${t('web_subscribe_note')}</p></div>`;
+    return;
+  }
+  let pkgs = [];
+  try { pkgs = await iap.packages(); } catch (e) { toast(e.message); }
+  const card = (pkg) => {
+    const yearly = pkg.packageType === 'ANNUAL';
+    const trial = pkg.product.introPrice?.price === 0;
+    return `<button class="card plan ${yearly ? 'featured' : ''}" data-pkg="${esc(pkg.identifier)}">
+      ${yearly ? `<span class="badge">${t('best_value')}</span>` : ''}
+      <b>${yearly ? t('plan_year') : t('plan_month')}</b>
+      <span class="price">${esc(pkg.product.priceString)} <small>${yearly ? t('per_year') : t('per_month')}</small></span>
+      ${trial ? `<span class="small">${t('trial')}</span>` : ''}
+    </button>`;
+  };
+  $view.innerHTML = `${top}<div class="stack">
+    <div class="card">${features}</div>
+    ${pkgs.length ? `<div class="plans">${pkgs.map(card).join('')}</div>` : `<p class="card muted">${t('iap_none')}</p>`}
+    <div class="center stack small">
+      <button class="linkbtn" id="restore">${t('restore')}</button>
+      <p class="muted">${t('iap_legal', { store: PLATFORM === 'ios' ? 'App Store' : 'Google Play' })}</p>
+      <p>${legalLinks()}</p>
+    </div></div>`;
+  $view.querySelectorAll('[data-pkg]').forEach((b) => { b.onclick = async () => {
+    if (!state.account) return go('#/signup?next=premium');
+    $view.querySelectorAll('[data-pkg]').forEach((x) => { x.disabled = true; });
+    try {
+      await iap.plugin.purchasePackage({ aPackage: pkgs.find((x) => x.identifier === b.dataset.pkg) });
+      toast(t('iap_wait'));
+      await iap.sync();
+      toast(state.account?.premium ? t('welcome_premium') : t('iap_pending'));
+      go(state.account?.premium ? '#/today' : '#/account');
+    } catch (e) {
+      if (!e?.userCancelled && String(e?.code) !== '1') toast(e?.message || t('err_generic'));
+      $view.querySelectorAll('[data-pkg]').forEach((x) => { x.disabled = false; });
+    }
+  }; });
+  document.getElementById('restore').onclick = restorePurchases;
+}
+async function restorePurchases() {
+  if (!state.account) return go('#/login');
+  try {
+    if (!(await iap.init())) return toast(t('iap_none'));
+    await iap.plugin.restorePurchases();
+    await iap.sync();
+    toast(state.account.premium ? t('restored') : t('nothing_restored'));
+    render();
+  } catch (e) { toast(e.message || t('err_generic')); }
+}
+function premiumLine(a) {
+  if (!a.premium) return t('plan_free');
+  const until = a.premiumUntil && a.premiumUntil < 2e9 ? fmtDate(a.premiumUntil * 1000) : null;
+  const plan = a.premiumPlan === 'year' ? t('plan_year') : a.premiumPlan === 'month' ? t('plan_month') : 'Premium';
+  const how = { app: t('src_app'), stripe: t('src_site'), admin: t('src_gift'), demo: t('src_gift') }[a.premiumSource] || '';
+  return [plan, how, until ? t('until', { d: until }) : ''].filter(Boolean).join(' · ');
+}
+
+// ---------- Account ----------
+function pageAccount() {
+  if (!state.account) return go('#/login');
+  const a = state.account;
+  const rem = store.get('reminder');
+  $view.innerHTML = `${head(t('tab_account'), '')}<div class="stack">
+    <form class="card form" id="prof"><h3>${icon('user', 18)} ${t('profile')}</h3>
+      <label>${t('first_name')}<input id="pname" maxlength="100" value="${esc(a.name)}"></label>
+      <label>${t('email')}<input value="${esc(a.email)}" disabled></label>
+      <label>${t('language')}<select id="plang">${LANGS.map((l) => `<option value="${l}"${l === state.lang ? ' selected' : ''}>${LANG_NAMES[l]}</option>`).join('')}</select></label>
+      <button class="btn">${t('save')}</button></form>
+
+    <div class="card"><h3>${icon('star', 18)} ${t('subscription')}</h3><p>${esc(premiumLine(a))}</p>
+      ${a.premium ? (a.premiumSource === 'app' && NATIVE ? `<button class="btn ghost" id="manageStore">${t('manage_sub')}</button>`
+        : a.premiumSource === 'stripe' ? `<p class="small muted">${t('sub_from_web')}</p>` : '')
+        : `<a class="btn sun" href="#/premium">${t('go_premium')}</a>`}
+      ${NATIVE ? `<button class="linkbtn" id="restore">${t('restore')}</button>` : ''}</div>
+
+    ${NATIVE ? `<form class="card form" id="rem"><h3>${icon('bell', 18)} ${t('reminder_title')}</h3><p class="small muted">${t('reminder_text')}</p>
+      <label>${t('time')}<input id="remTime" type="time" value="${esc(rem || '20:00')}"></label>
+      <div class="row"><button class="btn small">${rem ? t('update') : t('enable')}</button>${rem ? `<button type="button" class="btn ghost small" id="remOff">${t('disable')}</button>` : ''}</div></form>` : ''}
+
+    <form class="card form" id="pw"><h3>${icon('lock', 18)} ${t('change_password')}</h3>
+      <label>${t('current_password')}<input type="password" id="pw0" autocomplete="current-password" required></label>
+      <label>${t('new_password')}<input type="password" id="pw1" autocomplete="new-password" minlength="8" required><span class="hint">${t('password_hint')}</span></label>
+      <p class="error" id="pwerr" role="alert"></p><button class="btn">${t('save')}</button></form>
+
+    <div class="card links-card">
+      <a href="#/faq">${icon('help', 18)} ${t('faq_title')}</a><a href="#/contact">${icon('mail', 18)} ${t('nav_contact')}</a>
+      <a href="#/blog">${icon('news', 18)} ${t('nav_blog')}</a></div>
+    <button class="btn ghost full" id="logout">${t('logout')}</button>
+
+    <form class="card form danger-zone" id="del"><h3>${t('delete_title')}</h3>
+      <p class="small muted">${t('delete_text')}</p>
+      ${a.premium && a.premiumSource === 'app' ? `<p class="small error">${t('delete_store_warning', { store: PLATFORM === 'ios' ? 'App Store' : 'Google Play' })}</p>` : ''}
+      <label>${t('password')}<input id="delpw" type="password" required autocomplete="current-password"></label>
+      <p class="error" id="derr" role="alert"></p><button class="btn danger">${t('delete_btn')}</button></form>
+    <p class="small muted center">${legalLinks()}</p>
   </div>`;
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
-  document.getElementById('langSel').onchange = (ev) => { setLang(ev.target.value); render(); };
-  on('logout', async () => { await api('/api/logout', {}).catch(() => {}); setUser(null); go('#/'); });
-  on('portal', async () => { try { location.href = (await api('/api/billing-portal', {})).url; } catch (e) { toast(e.message); } });
-  on('cancelDemo', async () => { setUser((await api('/api/demo/cancel', {})).user); toast(t('sub_cancelled')); render(); });
+  document.getElementById('prof').onsubmit = async (ev) => {
+    ev.preventDefault();
+    try {
+      const l = document.getElementById('plang').value;
+      const d = await api('/api/account/me', { name: document.getElementById('pname').value, lang: l });
+      setAccount(d.account);
+      if (l !== state.lang) { setLang(l, false); await loadConfig(); state.dash = null; }
+      toast(t('saved')); render();
+    } catch (e) { toast(e.message); }
+  };
+  document.getElementById('pw').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const err = document.getElementById('pwerr');
+    if (document.getElementById('pw1').value.length < 8) { err.textContent = t('err_weak_password'); return; }
+    try { await api('/api/account/me', { password: document.getElementById('pw0').value, newPassword: document.getElementById('pw1').value }); ev.target.reset(); err.textContent = ''; toast(t('password_changed')); }
+    catch (e) { err.textContent = e.message; }
+  };
+  on('logout', async () => { await api('/api/account/logout', {}).catch(() => {}); signedOut(); go('#/'); });
   on('restore', restorePurchases);
   on('manageStore', async () => {
     let url = null;
     try { await iap.init(); url = (await iap.plugin.getCustomerInfo()).customerInfo?.managementURL; } catch {}
     openLink(url || (PLATFORM === 'ios' ? 'https://apps.apple.com/account/subscriptions' : 'https://play.google.com/store/account/subscriptions'));
   });
-  const rem = document.getElementById('rem');
-  if (rem) rem.onsubmit = async (ev) => {
+  const remForm = document.getElementById('rem');
+  if (remForm) remForm.onsubmit = async (ev) => {
     ev.preventDefault();
     const time = document.getElementById('remTime').value || '20:00';
     if (await reminders.enable(time)) { toast(t('reminder_on', { t: time })); render(); } else toast(t('reminder_perm'));
@@ -940,203 +913,85 @@ function pageAccount(params) {
   on('remOff', async () => { await reminders.disable(); toast(t('reminder_off')); render(); });
   document.getElementById('del').onsubmit = async (ev) => {
     ev.preventDefault();
-    try { await api('/api/account/delete', { password: document.getElementById('pw').value }); setUser(null); await reminders.disable(); go('#/'); toast(t('account_deleted')); }
-    catch (e) { document.getElementById('derr').textContent = e.message; }
-  };
-}
-
-// ---------- Espace coach (administration) ----------
-const ATABS = [['messages', 'a_messages'], ['users', 'a_users'], ['blog', 'a_blog'], ['audio', 'a_audio'], ['book', 'a_book'], ['tests', 'a_tests'], ['contacts', 'a_contacts']];
-
-async function pageAdmin(params) {
-  if (!state.user?.admin) return go('#/');
-  const tab = params.get('t') || 'messages';
-  let ov;
-  try { ov = await api('/api/admin/overview'); } catch (e) { return toast(e.message); }
-  const s = ov.stats;
-  $view.innerHTML = `<div class="app-head"><h1>${t('admin_title')}</h1>
-    <div class="kpis"><span><strong>${s.users}</strong> ${t('a_stats_users')}</span><span><strong>${s.premium}</strong> ${t('a_stats_premium')}</span><span><strong>${s.tests}</strong> ${t('a_stats_tests')}</span><span><strong>${s.newsletter}</strong> ${t('a_stats_news')}</span></div></div>
-    <nav class="tabs">${ATABS.map(([id, k]) => {
-      const badge = id === 'messages' ? s.unreadMessages : id === 'contacts' ? s.contactsOpen : 0;
-      return `<a href="#/admin?t=${id}" class="${id === tab ? 'active' : ''}">${t(k)}${badge ? ` <span class="dot">${badge}</span>` : ''}</a>`;
-    }).join('')}</nav><div id="atab"></div>`;
-  const el = document.getElementById('atab');
-  const fn = { messages: adminMessages, users: adminUsers, blog: (e) => adminList(e, 'posts'), audio: (e) => adminList(e, 'audios'), book: (e) => adminList(e, 'chapters'), tests: adminTests, contacts: adminContacts }[tab];
-  try { await fn(el, ov, params); } catch (e) { toast(e.message); }
-}
-
-async function adminMessages(el, ov, params) {
-  const sel = params.get('u');
-  el.innerHTML = `<div class="admin-split"><div class="card thread-list">${ov.threads.length ? ov.threads.map((th) => `
-    <a href="#/admin?t=messages&u=${th.userId}" class="thread ${th.userId === sel ? 'active' : ''}">
-      <strong>${esc(th.name || '?')}</strong> ${th.unread ? `<span class="dot">${th.unread}</span>` : ''}<br>
-      <span class="small muted">${esc(th.preview)}</span><br><span class="small muted">${fmtTime(th.last)}</span></a>`).join('') : `<p class="muted">${t('a_no_threads')}</p>`}</div>
-    <div id="thread"></div></div>`;
-  if (!sel) return;
-  const { user, messages } = await api(`/api/admin/thread?user=${encodeURIComponent(sel)}`);
-  const th = el.querySelector('#thread');
-  th.innerHTML = `<div class="card chat"><div class="chat-head"><div><h3>${esc(user.name)}</h3>
-      <p class="small muted">${esc(user.email)} · ${user.premium ? 'Premium' : 'Free'}${user.lastTest ? ` · ${t('a_last_test')} : ${user.lastTest.percent}%` : ''} · ${t('a_program_done')} : ${user.programDone}/30</p></div></div>
-    <div class="messages" id="msgs">${messages.map((m) => `<div class="msg ${m.from === 'coach' ? 'user' : 'coach'}"><div class="bubble">${esc(m.text).replace(/\n/g, '<br>')}</div><span class="small muted">${m.from === 'coach' ? t('coach_name') : esc(user.name)} · ${fmtTime(m.at)}</span></div>`).join('')}</div>
-    <form id="rf" class="composer"><textarea id="rt" placeholder="${t('a_reply_ph')}" required maxlength="5000"></textarea><button class="btn accent">${t('a_reply')}</button></form></div>`;
-  const box = th.querySelector('#msgs');
-  box.scrollTop = box.scrollHeight;
-  th.querySelector('#rf').onsubmit = async (ev) => {
-    ev.preventDefault();
-    try { await api('/api/admin/reply', { userId: sel, text: th.querySelector('#rt').value }); rerender(); } catch (e) { toast(e.message); }
-  };
-}
-
-async function adminUsers(el) {
-  const { users } = await api('/api/admin/users');
-  el.innerHTML = `<div class="card table-wrap"><table><thead><tr><th>${t('first_name')}</th><th>${t('contact_email')}</th><th>${t('subscription')}</th><th></th></tr></thead><tbody>
-    ${users.map((u) => `<tr><td>${esc(u.name)}${u.admin ? ' <span class="pill">coach</span>' : ''}<br><span class="small muted">${fmtDate(u.createdAt)}</span></td><td>${esc(u.email)}</td>
-      <td>${u.premium ? `Premium${u.source ? ` (${esc(u.source)})` : ''}` : 'Free'}</td>
-      <td>${u.admin ? '' : u.source === 'manual' ? `<button class="btn ghost small" data-revoke="${u.id}">${t('a_revoke')}</button>`
-        : u.premium ? '' : `<div class="row"><input type="number" min="1" max="3650" value="30" class="days" aria-label="${t('a_grant_days')}" data-for="${u.id}"><button class="btn small" data-grant="${u.id}">${t('a_grant')}</button></div>`}</td></tr>`).join('')}
-    </tbody></table></div>
-    <p><button class="btn ghost small" id="expNews">${t('a_newsletter')} · ${t('a_export')}</button></p>`;
-  el.querySelectorAll('[data-grant]').forEach((b) => b.onclick = async () => {
-    const days = el.querySelector(`.days[data-for="${b.dataset.grant}"]`).value;
-    try { await api('/api/admin/grant', { userId: b.dataset.grant, days: Number(days) }); toast(t('a_granted')); rerender(); } catch (e) { toast(e.message); }
-  });
-  el.querySelectorAll('[data-revoke]').forEach((b) => b.onclick = async () => { await api('/api/admin/grant', { userId: b.dataset.revoke, days: 0 }); toast(t('a_revoked')); rerender(); });
-  el.querySelector('#expNews').onclick = () => exportCsv('newsletter');
-}
-
-async function exportCsv(kind) {
-  try {
-    const { filename, csv } = await api(`/api/admin/export?kind=${kind}`);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  } catch (e) { toast(e.message); }
-}
-
-async function adminTests(el) {
-  const s = await api('/api/admin/tests');
-  const table = (title, obj, labeler = (k) => k) => `<div class="card"><h3>${title}</h3><table><tbody>${Object.entries(obj).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `<tr><td>${esc(k === 'unknown' ? t('a_unknown') : labeler(k))}</td><td>${v.n}</td><td>${t('a_avg')} ${v.avg}%</td></tr>`).join('') || `<tr><td class="muted">${t('a_none')}</td></tr>`}</tbody></table></div>`;
-  el.innerHTML = `<div class="stack">
-    <div class="card"><div class="kpis"><span><strong>${s.total}</strong> ${t('a_stats_tests')}</span><span><strong>${s.average ?? '—'}%</strong> ${t('average')}</span><span><strong>${s.last30}</strong> ${t('a_last30')}</span></div>
-      <p class="small muted">${t('a_bands_note')}</p><button class="btn ghost small" id="exp">${t('a_export')}</button></div>
-    <div class="grid">${table(t('a_by_level'), s.byLevel, (k) => t('level_' + k))}${table(t('a_by_gender'), s.byGender, (k) => t('g_' + k))}${table(t('a_by_age'), s.byAge)}${table(t('a_by_education'), s.byEducation, (k) => t('e_' + k))}</div></div>`;
-  el.querySelector('#exp').onclick = () => exportCsv('tests');
-}
-
-async function adminContacts(el) {
-  const { contacts } = await api('/api/admin/contacts');
-  el.innerHTML = contacts.length ? `<div class="stack">${contacts.map((c) => `<div class="card ${c.done ? 'muted-card' : ''}">
-    <p class="small muted">${fmtTime(c.at)} · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>${c.name ? ` · ${esc(c.name)}` : ''}</p>
-    <p>${esc(c.message).replace(/\n/g, '<br>')}</p>
-    <label class="inline"><input type="checkbox" data-c="${c.id}" ${c.done ? 'checked' : ''}> ${t('a_done')}</label></div>`).join('')}</div>` : `<p class="card muted">${t('a_none')}</p>`;
-  el.querySelectorAll('[data-c]').forEach((c) => c.onchange = async () => { await api('/api/admin/contacts', { id: c.dataset.c, done: c.checked }); rerender(); });
-}
-
-const KIND_TAB = { posts: 'blog', audios: 'audio', chapters: 'book' };
-async function adminList(el, kind) {
-  const { items } = await api(`/api/admin/content?kind=${kind}`);
-  const sorted = kind === 'posts' ? [...items].sort((a, b) => (b.date || '').localeCompare(a.date || '')) : [...items].sort((a, b) => (a.order || 0) - (b.order || 0));
-  el.innerHTML = `<p><a class="btn accent small" href="#/admin-edit?kind=${kind}">+ ${t('a_new')}</a></p>
-    <div class="card">${sorted.length ? `<ul class="admin-items">${sorted.map((x) => `<li><a href="#/admin-edit?kind=${kind}&id=${x.id}">${esc(x.title || '—')}</a>
-      <span class="small muted">${(x.lang || 'en').toUpperCase()}${x.order !== undefined && kind !== 'posts' ? ` · #${x.order}` : ''}${x.free ? ` · ${t('free_badge')}` : ''}${x.published ? '' : ` · ${t('a_draft')}`}</span></li>`).join('')}</ul>` : `<p class="muted">${t('a_none')}</p>`}</div>`;
-}
-
-async function pageAdminEdit(params) {
-  if (!state.user?.admin) return go('#/');
-  const kind = params.get('kind');
-  const id = params.get('id');
-  const { items } = await api(`/api/admin/content?kind=${kind}`);
-  const x = items.find((i) => i.id === id) || { lang: state.lang, published: false, free: false, order: items.length + 1 };
-  const field = (k, label, type = 'text', extra = '') => `<label for="f_${k}">${label}</label><input id="f_${k}" type="${type}" value="${esc(x[k] ?? '')}" ${extra}>`;
-  const check = (k, label) => `<label class="inline"><input type="checkbox" id="f_${k}" ${x[k] ? 'checked' : ''}> ${label}</label>`;
-  $view.innerHTML = `<form class="card editor" id="ed">
-    <a href="#/admin?t=${KIND_TAB[kind]}" class="small">← ${t('back')}</a>
-    <h2>${id ? t('a_edit') : t('a_new')}</h2>
-    ${field('title', t('a_title'), 'text', 'required maxlength="200"')}
-    <label for="f_lang">${t('a_lang')}</label><select id="f_lang"><option value="en">English</option><option value="fr" ${x.lang === 'fr' ? 'selected' : ''}>Français</option></select>
-    ${kind === 'posts' ? `${field('excerpt', t('a_excerpt'), 'text', 'maxlength="400"')}
-      <label>${t('a_image')}</label>${x.mediaUrl ? `<img src="${esc(media(x.mediaUrl))}" alt="" class="thumb">` : ''}<input type="file" id="up" accept="image/*"><input type="hidden" id="f_image" value="${esc(x.image || '')}">` : ''}
-    ${kind === 'audios' ? `<label for="f_description">${t('a_description')}</label><textarea id="f_description" maxlength="1000">${esc(x.description || '')}</textarea>
-      ${field('minutes', t('a_minutes'), 'number', 'min="0" max="300"')}
-      <label>${t('a_file')}</label>${x.mediaUrl ? `<audio controls src="${esc(media(x.mediaUrl))}"></audio>` : ''}<input type="file" id="up" accept="audio/*">
-      ${field('file', t('a_or_url'), 'text', 'maxlength="300"')}` : ''}
-    ${kind !== 'posts' ? field('order', t('a_order'), 'number') : ''}
-    ${kind !== 'audios' ? `<label for="f_body">${t('a_body')}</label><p class="small muted">${t('a_body_help')}</p><textarea id="f_body" class="big">${esc(x.body || '')}</textarea>` : ''}
-    ${check('published', t('a_published'))} ${kind !== 'posts' ? check('free', t('a_free')) : ''}
-    <p class="error" id="eerr"></p>
-    <div class="row-between"><button class="btn accent">${t('save')}</button>${id ? `<button type="button" class="btn ghost danger" id="delItem">${t('delete')}</button>` : ''}</div>
-  </form>`;
-  const up = document.getElementById('up');
-  if (up) up.onchange = async () => {
-    const file = up.files[0];
-    if (!file) return;
-    toast(t('a_upload'));
+    const b = ev.target.querySelector('button');
+    if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = t('delete_confirm'); return; }
     try {
-      const res = await fetch(`${API_BASE}/api/admin/upload?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { Authorization: `Bearer ${store.get('token')}` }, body: file });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      document.getElementById(kind === 'posts' ? 'f_image' : 'f_file').value = data.file;
-      toast(t('a_uploaded'));
-    } catch (e) { toast(e.message || t('err_generic')); }
-  };
-  const val = (k) => { const e = document.getElementById('f_' + k); return e ? (e.type === 'checkbox' ? e.checked : e.value) : undefined; };
-  document.getElementById('ed').onsubmit = async (ev) => {
-    ev.preventDefault();
-    const data = {};
-    for (const k of ['title', 'lang', 'excerpt', 'image', 'description', 'minutes', 'file', 'order', 'body', 'published', 'free']) { const v = val(k); if (v !== undefined) data[k] = v; }
-    try {
-      const { item } = await api('/api/admin/content', { kind, id, data });
-      toast(t('a_saved'));
-      if (!id) go(`#/admin-edit?kind=${kind}&id=${item.id}`);
-    } catch (e) { document.getElementById('eerr').textContent = e.message; }
-  };
-  const del = document.getElementById('delItem');
-  if (del) del.onclick = async () => {
-    if (!del.dataset.confirm) { del.dataset.confirm = '1'; del.textContent = t('a_delete_confirm'); return; }
-    await api('/api/admin/content', { kind, id, delete: true });
-    toast(t('a_deleted'));
-    go(`#/admin?t=${KIND_TAB[kind]}`);
+      await api('/api/account/delete', { password: document.getElementById('delpw').value });
+      signedOut(); await reminders.disable(); store.set('testDraft', null); go('#/'); toast(t('account_deleted'));
+    } catch (e) { document.getElementById('derr').textContent = e.message; b.dataset.confirm = ''; b.textContent = t('delete_btn'); }
   };
 }
 
-// ---------- Routeur ----------
+// ---------- FAQ, contact ----------
+function pageFaq() {
+  $view.innerHTML = `${head(t('faq_title'), '', state.account ? '#/account' : '#/')}
+    <div class="faq">${(state.config?.faq || []).map((f) => `<details class="card"><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('')}</div>
+    <p class="small muted center">${t('contact_urgent')}</p>`;
+}
+function pageContact() {
+  const a = state.account;
+  $view.innerHTML = `${head(t('nav_contact'), t('contact_sub'), a ? '#/account' : '#/')}
+  <form class="card form" id="cf">
+    <label>${t('first_name')}<input id="cn" maxlength="80" value="${esc(a?.name || '')}"></label>
+    <label>${t('email')}<input id="ce" type="email" required value="${esc(a?.email || '')}"></label>
+    <label>${t('contact_msg')}<textarea id="cm" minlength="10" maxlength="5000" rows="6" required></textarea></label>
+    <p class="error" id="cerr" role="alert"></p><button class="btn sun full">${t('send')}</button>
+    <p class="small muted">${t('contact_urgent')}</p></form>`;
+  document.getElementById('cf').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const g = (id) => document.getElementById(id).value.trim();
+    const err = document.getElementById('cerr');
+    if (g('cm').length < 10) { err.textContent = t('err_message_short'); return; }
+    try {
+      await api('/api/support', { contactName: g('cn'), email: g('ce'), message: g('cm') });
+      $view.querySelector('#cf').innerHTML = `<div class="done-box">${icon('check', 30)}<p>${t('contact_ok')}</p><a class="btn" href="#/${a ? 'account' : ''}">${t('back')}</a></div>`;
+    } catch (e) { err.textContent = e.message; }
+  };
+}
+
+// ---------- Router ----------
+const PAGES = {
+  '/': pageWelcome, '/test': pageTest, '/login': (p) => pageAuth('login', p), '/signup': (p) => pageAuth('signup', p), '/forgot': (p) => pageAuth('forgot', p),
+  '/today': pageToday, '/program': pageProgram, '/progress': pageProgress, '/journal': pageJournal,
+  '/library': pageLibrary, '/audio': pageAudio, '/book': pageBook, '/read': pageRead, '/blog': pageBlog, '/post': pagePost,
+  '/coach': pageCoach, '/premium': pagePremium, '/account': pageAccount, '/faq': pageFaq, '/contact': pageContact,
+};
 async function render() {
   const { path, params } = route();
-  if (path === '/account' && params.get('payment') === 'ok') {
-    try { setUser((await api('/api/me')).user); } catch {}
+  const page = PAGES[path] || pageWelcome;
+  document.getElementById('top').hidden = path === '/test';
+  chrome(path);
+  window.scrollTo(0, 0);
+  try { await page(params); }
+  catch (e) {
+    if (e.status === 401) { go('#/login'); return; }
+    $view.innerHTML = `<div class="card center stack">${empty('alert', e.message || t('err_generic'))}<button class="btn" id="retry">${t('retry')}</button></div>`;
+    document.getElementById('retry').onclick = () => { state.dash = null; render(); };
   }
-  document.body.classList.remove('home', 'test-mode');
-  renderChrome();
-  if (path !== 'download') window.scrollTo(0, 0);
-  const pages = {
-    '/': pageHome, download: pageHome, '/test': pageTest, '/blog': pageBlog, '/post': pagePost, '/contact': pageContact,
-    '/pricing': pagePricing, '/login': (p) => pageAuth(false, p), '/signup': (p) => pageAuth(true, p),
-    '/app': pageApp, '/read': pageRead, '/account': pageAccount, '/demo-payment': pageDemoPayment,
-    '/admin': pageAdmin, '/admin-edit': pageAdminEdit,
-  };
-  (pages[path] || pageHome)(params);
+}
+async function loadConfig() {
+  state.config = await api(`/api/app/config?lang=${state.lang}`);
 }
 
 window.addEventListener('hashchange', render);
 (async () => {
   setLang(state.lang, false);
   try {
-    const [cfg, me] = await Promise.all([api('/api/config'), api('/api/me')]);
-    state.config = cfg;
-    state.user = me.user;
-    if (!me.user) store.set('token', null);
+    await Promise.all([loadConfig(), refreshMe().catch((e) => { if (e.status !== 401) throw e; })]);
   } catch {
-    $view.innerHTML = `<div class="card narrow center stack"><p>${t('server_down')}</p><button class="btn" onclick="location.reload()">${t('retry')}</button></div>`;
+    chrome('/');
+    $view.innerHTML = `<div class="card center stack">${empty('globe', t('server_down'))}<button class="btn" onclick="location.reload()">${t('retry')}</button></div>`;
     return;
   }
+  if (state.account) claimPending().catch(() => {});
   if (NATIVE) {
-    iap.init().then(() => state.user && iap.sync()).catch(() => {});
+    iap.init().then((ok) => { if (ok && state.account) return iap.login(); }).catch(() => {});
     P.App?.addListener('resume', async () => {
-      if (!state.user) return;
-      try { state.user = (await api('/api/me')).user; renderChrome(); await iap.sync(); } catch {}
+      if (!state.account) return;
+      try { await refreshMe(); state.dash = null; chrome(route().path); } catch {}
     });
+    P.App?.addListener('backButton', () => { if (history.length > 1 && route().path !== '/' && route().path !== '/today') history.back(); else P.App.exitApp?.(); });
   }
+  if (!location.hash && state.account) location.replace('#/today');
   render();
 })();

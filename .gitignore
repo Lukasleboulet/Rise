@@ -1,3 +1,6 @@
-data/
-.env
 node_modules/
+.env
+*.jks
+*.keystore
+android/app/release/
+android/keystore.properties

@@ -1,83 +1,51 @@
-# RISE Self-Esteem — site web, applications iOS / Android et espace coach
+# RISE Self-Esteem : l'application iPhone et Android
 
-Nouvelle version de RISE (Rapid Improvement Self-Esteem, Dr Sam Nassif). Un seul code fait tourner trois choses :
-- le **site web** ;
-- les **applications iPhone et Android** ;
-- l'**espace coach**, où Dr Nassif répond aux messages et ajoute ses contenus.
+Application de RISE (Rapid Improvement Self-Esteem, Dr Samir Nassif), faite avec **Capacitor**. Elle n'a pas de serveur à elle : **tout passe par le site riseselfesteem.com** (hébergé chez OVH, dépôt `riseself-ovh`).
 
-## Ce qui change par rapport à riseselfesteem.com
-| Avant | Maintenant |
+## Un seul compte RISE
+Un compte créé sur le site marche dans l'appli, et inversement : mêmes **résultats de test**, même **Premium**, mêmes **messages avec Dr Nassif**.
+
+| Dans l'appli | Où c'est sur le site |
 |---|---|
-| Site en anglais uniquement | **Anglais et français** (bouton EN/FR, langue détectée automatiquement) |
-| Test sur une page séparée, 40 questions sur un seul long écran | Test **une question à la fois**, barre de progression, reprise là où on s'était arrêté, résultat illustré avec explications |
-| Le résultat du test est perdu | Le résultat est **rattaché au compte** à l'inscription, l'évolution du score est suivie dans « Progrès » |
-| Blog en panne (« Failed to load blog posts ») | **Blog géré depuis l'espace coach**, sans développeur |
-| Audios, livre et chat seulement dans l'ancienne app | **Séances audio** (lecture écran verrouillé), **livre** chapitre par chapitre et **messagerie avec Dr Nassif**, ajoutés et gérés par le coach lui-même |
-| — | **Programme de 30 jours** : une action RISE de 3 à 8 minutes par jour, avec humeur du jour et journal |
-| — | **Statistiques anonymes du test** (par âge, genre, niveau d'études) exportables en CSV pour la recherche |
-| Fenêtre « Subscribe » qui s'ouvre d'elle-même | Inscription à la newsletter discrète en bas de page, liste exportable |
-| Formulaire de contact | Messages visibles et suivis dans l'espace coach |
-| Politique de confidentialité très courte | Politique et CGU complètes (RGPD, abonnements, données de santé), en anglais et en français, **à compléter** |
+| Inscription, connexion, mot de passe oublié, suppression du compte | `/api/account/…` |
+| Le test (40 questions, score sur 200, interprétation, centile) | `/test/api/init` et `/submit`, le même que sur le site, puis ajouté au compte |
+| Rapport détaillé et messages avec Dr Nassif (Premium) | `/api/premium/…` |
+| Humeur, journal, programme de 30 jours, audios, livre, blog | `/api/app/…` |
+| Achats App Store / Google Play | RevenueCat prévient le site (`/api/app/revenuecat`), qui ouvre le Premium du compte |
 
-## Formules
-- **Découverte (gratuite)** : le test, l'humeur, le journal, les 3 premiers jours du programme, les audios et chapitres marqués « gratuits ».
-- **Premium** : 7,99 €/mois ou 59,99 €/an, avec 7 jours d'essai. Débloque tout le programme, tous les audios, tout le livre et la messagerie avec Dr Nassif.
-- Le coach peut **offrir le Premium** à un client pendant un nombre de jours choisi (Espace coach › Membres).
+Dr Nassif gère tout depuis le **tableau de bord du site** (`riseselfesteem.com/stats/results/`) : messages, Premium offert, prix du site, **Contents** (articles, séances audio, chapitres du livre) et réglages des achats dans l'appli.
 
-Les prix affichés se modifient dans `content.js`. **Les prix sont à confirmer avec le client** : je n'ai pas eu accès aux tarifs de l'application actuelle.
+## Ce que contient l'appli
+- **Accueil** (sans compte) : faire le test, créer un compte, se connecter, blog, questions, contact.
+- **Aujourd'hui** : affirmation du jour, action RISE du jour (programme de 30 jours, 3 jours gratuits), humeur, journal « trois bonnes choses », dernier résultat.
+- **Progrès** : historique des tests, rapport détaillé (Premium), humeur des 7 derniers jours (90 avec Premium), journal.
+- **Bibliothèque** : séances audio (lecture écran éteint), le livre RISE, le blog.
+- **Coach** : messages avec Dr Nassif (Premium).
+- **Compte** : profil, langue, abonnement, restaurer les achats, rappel quotidien (notification), mot de passe, suppression du compte.
+- **5 langues** comme le site : anglais, français, allemand, espagnol, italien. Mode clair et sombre selon le téléphone.
 
-## L'espace coach
-Le compte dont l'e-mail figure dans `ADMIN_EMAILS` voit un onglet **Coach** :
-- **Messages** : conversations avec les membres Premium, avec leur dernier score et leur avancement dans le programme.
-- **Membres** : liste des comptes, Premium offert, export de la newsletter.
-- **Blog, Audio, Livre** : ajouter et modifier les articles, les séances (envoi direct du fichier mp3/m4a) et les chapitres. Chaque élément a une langue (EN/FR) ; un élément peut être publié ou en brouillon, gratuit ou Premium.
-- **Statistiques du test** et **Contact**.
+## Essayer l'appli sur l'ordinateur
+Installez [Node.js](https://nodejs.org) (version LTS), puis double-cliquez **`LANCER.bat`** (ou `node dev.js` sur Mac et Linux) et ouvrez http://localhost:5173.
 
-## Lancer en local
-**Sur Windows** : installez [Node.js](https://nodejs.org) (version LTS), puis double-cliquez **`LANCER.bat`**. Le site s'ouvre sur http://localhost:3000.
+L'appli utilise alors les vrais comptes de riseselfesteem.com. Pour l'essayer avec la copie locale du site (dépôt `riseself-ovh`, `LANCER-TEST.bat`), ouvrez une fois http://localhost:5173/?api=http://localhost:8080 ; pour revenir au vrai site : `?api=default`.
 
-**Sur Mac ou Linux** : dans un terminal, lancez `node server.js` depuis ce dossier, puis ouvrez http://localhost:3000. Le premier compte créé devient coach si `ADMIN_EMAILS` est vide. Les paiements sont simulés tant que Stripe n'est pas configuré.
-
-## Mettre en ligne
-L'application mobile a besoin d'un **serveur en ligne en permanence, à adresse fixe et en HTTPS**, par exemple `https://app.riseselfesteem.com`.
-
-**Railway (le plus simple)** :
-1. Nouveau projet à partir de ce dépôt GitHub. Le `Dockerfile` est détecté.
-2. Ajoutez un **volume** monté sur `/data`. Il contient les comptes, les messages et les fichiers audio : sans lui, tout est perdu à chaque mise à jour.
-3. Renseignez les variables de `.env.example` (`BASE_URL`, `DATA_DIR=/data`, `ADMIN_EMAILS`, Stripe, RevenueCat).
-4. Branchez le sous-domaine `app.riseselfesteem.com` (*Custom Domain*) chez le gestionnaire DNS du domaine.
-
-**Serveur VPS** :
-```
-docker build -t rise . && docker run -d --restart unless-stopped -p 3000:3000 --env-file .env -e DATA_DIR=/data -v rise-data:/data rise
-```
-Placez ensuite un proxy HTTPS devant (Caddy : `app.riseselfesteem.com { reverse_proxy localhost:3000 }`).
-
-**Sauvegardes** : copiez régulièrement le dossier `/data` (base `db.json` et dossier `media/`).
-
-## Paiements sur le site (Stripe)
-1. Dans Stripe, créez le produit « RISE Premium » avec deux prix récurrents (mensuel et annuel).
-2. Ajoutez un webhook vers `https://VOTRE-ADRESSE/api/stripe/webhook` avec les événements `checkout.session.completed` et `customer.subscription.*`.
-3. Activez le *Portail client* dans Stripe.
-4. Renseignez les 4 variables `STRIPE_…`.
-
-Dans les applications, le paiement passe obligatoirement par Apple et Google : voir **[PUBLIER-STORES.md](PUBLIER-STORES.md)**.
-
-## À fournir ou valider par le client
-- **Le test** : la clé de cotation (questions inversées) et les seuils faible / moyenne / élevée ont été reconstitués à partir du questionnaire public. **Dr Nassif doit les valider** dans `content.js` (`TEST`, `TEST_BANDS`). La traduction française des 40 questions est aussi à valider.
-- **Les contenus** : fichiers audio, texte du livre, articles. Ils s'ajoutent depuis l'espace coach.
-- **Le logo en haute définition** : remplacez `assets/icon-only.png` et `assets/icon-foreground.png` par une version 1024 × 1024, puis lancez `npx @capacitor/assets generate`.
-- **Les pages légales** : remplissez les `[…]` dans `mobile/legal.js`, puis lancez `npm run legal`.
-- **Les prix** dans `content.js`, et le texte de la FAQ.
+Dans le navigateur, l'abonnement renvoie vers la page Premium du site. Les achats intégrés, les notifications et la lecture écran éteint ne marchent que sur un téléphone.
 
 ## Fichiers
 | Fichier | Rôle |
 |---|---|
-| `server.js` | Serveur et API : comptes, test, contenus, messagerie, espace coach, Stripe, RevenueCat, fichiers audio protégés par liens signés |
-| `content.js` | Test (40 questions et cotation), programme de 30 jours, affirmations, FAQ, formules |
-| `public/` | Le site et l'application (`app.js`), traductions (`i18n.js`), styles, images, polices |
-| `public/config.js` | Adresse du serveur utilisée par les applications mobiles, liens vers les stores |
+| `public/app.js` | Toute l'appli : écrans, appels au site, achats, rappels |
+| `public/i18n.js` | Les textes de l'appli dans les 5 langues (les questions du test viennent du site) |
+| `public/style.css`, `public/fonts/`, `public/img/` | Le design, repris du nouveau site |
+| `public/config.js` | Adresse du site (`https://riseselfesteem.com`) et liens des stores |
+| `mobile/native-entry.js` | Plugins natifs (achats RevenueCat, notifications, navigateur), empaquetés dans `public/native.js` par `npm run build:native` |
 | `android/`, `ios/`, `capacitor.config.json` | Projets des applications (identifiant `com.riseselfesteem`) |
-| `mobile/native-entry.js` | Plugins natifs (achats, rappels, navigateur), empaquetés dans `public/native.js` par `npm run build:native` |
-| `mobile/legal.js` | Génère les pages légales EN/FR |
-| `Dockerfile`, `.env.example` | Hébergement |
+| `dev.js`, `LANCER.bat` | Aperçu dans le navigateur |
+| `docs/brouillons-legaux/` | Brouillons de politique de confidentialité et de conditions d'utilisation (RGPD), à compléter et à mettre sur le site |
+
+Pour publier sur les stores : **[PUBLIER-STORES.md](PUBLIER-STORES.md)**.
+
+## À valider par Dr Nassif
+- Les textes de l'appli dans les 5 langues (`public/i18n.js`), le programme de 30 jours, les affirmations et la FAQ (`www/api/app-content.json` dans le dépôt du site).
+- Les contenus : séances audio, chapitres du livre et articles, à ajouter dans l'onglet **Contents** du tableau de bord.
+- La politique de confidentialité du site doit parler des comptes, du journal et de l'humeur (données de bien-être), des messages et des achats : les brouillons de `docs/brouillons-legaux/` peuvent servir de base.

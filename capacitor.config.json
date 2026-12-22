@@ -2,7 +2,7 @@
   "appId": "com.riseselfesteem",
   "appName": "RISE Self-Esteem",
   "webDir": "public",
-  "backgroundColor": "#f4f7f7",
+  "backgroundColor": "#0d2c33",
   "android": {
     "allowMixedContent": false
   },

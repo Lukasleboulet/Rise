@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title RISE Self-Esteem
+title RISE Self-Esteem (apercu de l'application)
 where node >nul 2>nul
 if errorlevel 1 (
   echo.
@@ -13,11 +13,10 @@ if errorlevel 1 (
   exit /b
 )
 echo.
-echo  RISE Self-Esteem demarre sur http://localhost:3000
-echo  Le premier compte cree devient le compte coach (administrateur).
-echo  Les paiements sont simules (mode demo).
-echo  Fermez cette fenetre pour arreter le site.
+echo  Apercu de l'application RISE sur http://localhost:5173
+echo  Elle utilise les comptes de riseselfesteem.com.
+echo  Fermez cette fenetre pour arreter.
 echo.
-start "" http://localhost:3000
-node server.js
+start "" http://localhost:5173
+node dev.js
 pause

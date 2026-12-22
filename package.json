@@ -1,16 +1,14 @@
 {
   "name": "rise-self-esteem",
-  "version": "1.0.0",
+  "version": "33.0.0",
   "private": true,
-  "description": "RISE Self-Esteem — site, applications iOS/Android et espace coach",
-  "main": "server.js",
+  "description": "RISE Self-Esteem : application iOS / Android reliée à riseselfesteem.com",
   "scripts": {
-    "start": "node server.js",
+    "start": "node dev.js",
     "build:native": "esbuild mobile/native-entry.js --bundle --minify --format=iife --target=es2019 --outfile=public/native.js",
     "cap:sync": "npm run build:native && npx cap sync",
     "android": "npm run cap:sync && npx cap open android",
-    "ios": "npm run cap:sync && npx cap open ios",
-    "legal": "node mobile/legal.js"
+    "ios": "npm run cap:sync && npx cap open ios"
   },
   "engines": {
     "node": ">=18"
