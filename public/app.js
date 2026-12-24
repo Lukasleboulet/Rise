@@ -788,12 +788,13 @@ async function pagePremium() {
   }
   let pkgs = [];
   try { pkgs = await iap.packages(); } catch (e) { toast(e.message); }
+  // one plan: yearly
+  pkgs = pkgs.filter((x) => x.packageType === 'ANNUAL');
   const card = (pkg) => {
     const yearly = pkg.packageType === 'ANNUAL';
     const trial = pkg.product.introPrice?.price === 0;
-    return `<button class="card plan ${yearly ? 'featured' : ''}" data-pkg="${esc(pkg.identifier)}">
-      ${yearly ? `<span class="badge">${t('best_value')}</span>` : ''}
-      <b>${yearly ? t('plan_year') : t('plan_month')}</b>
+    return `<button class="card plan featured" data-pkg="${esc(pkg.identifier)}">
+      <b>${t('plan_year')}</b>
       <span class="price">${esc(pkg.product.priceString)} <small>${yearly ? t('per_year') : t('per_month')}</small></span>
       ${trial ? `<span class="small">${t('trial')}</span>` : ''}
     </button>`;

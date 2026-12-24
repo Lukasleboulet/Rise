@@ -21,19 +21,19 @@ RISE existe déjà sur Google Play (`com.riseselfesteem`, **version 32 (32.0)** 
 
 > **Pas de Stripe dans l'appli** : Apple (règle 3.1.1) et Google imposent leur paiement pour un abonnement numérique, et interdisent les liens vers un paiement ailleurs. L'appli n'a donc aucun lien vers la page Premium du site. Commission : 15 % la première année avec le programme *Small Business* d'Apple et chez Google, puis 15 % sur les abonnements de plus d'un an.
 
-## 1. Créer les abonnements dans les stores
-Choisissez les prix (ceux du site sont 9,99 €/mois et 79 €/an ; dans l'appli ils peuvent être différents).
+## 1. Créer l'abonnement dans les stores
+RISE Premium n'a **qu'une formule : l'abonnement annuel** (79 € par an sur le site ; dans l'appli, le prix peut être différent). L'appli n'affiche que l'abonnement annuel.
 
-**App Store Connect** : *Monétisation > Abonnements* : un groupe « RISE Premium » avec `rise_premium_monthly` (1 mois) et `rise_premium_annual` (1 an). Signez l'accord « Applications payantes » (*Accords, taxes et services bancaires*).
+**App Store Connect** : *Monétisation > Abonnements* : un groupe « RISE Premium » avec `rise_premium_annual` (1 an). Signez l'accord « Applications payantes » (*Accords, taxes et services bancaires*).
 
-**Google Play Console** : *Monétiser > Abonnements* : `rise_premium_monthly` et `rise_premium_annual`. Créez un profil de paiement.
+**Google Play Console** : *Monétiser > Abonnements* : `rise_premium_annual`, forfait de base `annual` (1 an). Créez un profil de paiement.
 
 > Gardez le mot `annual` dans l'identifiant annuel : le site s'en sert pour reconnaître la formule annuelle.
 
 ## 2. Configurer RevenueCat
 1. Créez un projet, puis une app **App Store** (avec la clé *In-App Purchase* d'App Store Connect) et une app **Play Store** (avec le compte de service Google, voir l'aide de RevenueCat).
-2. *Entitlements* : créez `premium` et attachez-y les 4 produits.
-3. *Offerings* : l'offering `default` contient deux packages, **Monthly** et **Annual**.
+2. *Entitlements* : créez `premium` et attachez-y les 2 produits (un par store).
+3. *Offerings* : l'offering `default` contient un package **Annual**.
 4. Dans le **tableau de bord du site** (`riseselfesteem.com/stats/results/`, onglet **Premium > In-app purchases**) : collez la clé publique App Store (`appl_…`), la clé publique Google Play (`goog_…`) et la clé secrète (`sk_…`, *API keys > Secret API key*), puis enregistrez.
 5. Dans RevenueCat, *Integrations > Webhooks* : l'adresse `https://riseselfesteem.com/api/app/revenuecat` et, dans *Authorization header value*, la valeur affichée dans l'onglet Premium (elle commence par `Bearer`).
 

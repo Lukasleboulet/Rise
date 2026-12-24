@@ -11,7 +11,7 @@ Un compte créé sur le site marche dans l'appli, et inversement : mêmes **rés
 | Le test (40 questions, score sur 200, interprétation, centile) | `/test/api/init` et `/submit`, le même que sur le site, puis ajouté au compte |
 | Rapport détaillé et messages avec Dr Nassif (Premium) | `/api/premium/…` |
 | Humeur, journal, programme de 30 jours, audios, livre, blog | `/api/app/…` |
-| Achats App Store / Google Play | RevenueCat prévient le site (`/api/app/revenuecat`), qui ouvre le Premium du compte |
+| Achats App Store / Google Play (abonnement annuel) | RevenueCat prévient le site (`/api/app/revenuecat`), qui ouvre le Premium du compte |
 
 Dr Nassif gère tout depuis le **tableau de bord du site** (`riseselfesteem.com/stats/results/`) : messages, Premium offert, prix du site, **Contents** (articles, séances audio, chapitres du livre) et réglages des achats dans l'appli.
 
