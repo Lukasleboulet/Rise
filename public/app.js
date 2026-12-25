@@ -163,7 +163,6 @@ const go = (hash) => { if (location.hash === hash) render(); else location.hash 
 function setAccount(account, unread) {
   state.account = account;
   if (unread !== undefined) state.unread = unread;
-  if (NATIVE) (account ? iap.login() : iap.logout()).catch(() => {});
 }
 function signedIn(data) {
   store.set('token', data.token);
@@ -173,7 +172,6 @@ function signedIn(data) {
 function signedOut() {
   store.set('token', null);
   state.account = null; state.dash = null; state.unread = 0;
-  if (NATIVE) iap.logout().catch(() => {});
 }
 async function refreshMe() {
   if (!store.get('token')) return null;
@@ -200,34 +198,43 @@ async function claimPending() {
   store.set('pendingTests', left.length ? JSON.stringify(left) : null);
 }
 
-// ---------- In-app purchases (App Store / Google Play through RevenueCat) ----------
+// ---------- In-app purchases (Google Play Billing, checked by the site) ----------
+// The app buys with Google Play and sends the purchase token to riseselfesteem.com, which
+// checks it with Google and opens premium on the RISE account. No third-party service.
 const iap = {
-  ready: false,
-  get plugin() { return P.Purchases; },
-  userId() { return state.account ? (state.config?.revenuecat?.userPrefix || 'rise_') + state.account.id : null; },
-  async init() {
-    if (!NATIVE || !this.plugin || this.ready) return this.ready;
-    const apiKey = state.config?.revenuecat?.[PLATFORM];
-    if (!apiKey) return false;
-    await this.plugin.configure({ apiKey, appUserID: this.userId() });
-    this.ready = true;
-    return true;
+  get plugin() { return P.NativePurchases; },
+  get cfg() { return state.config?.play || {}; },
+  available() { return NATIVE && PLATFORM === 'android' && !!this.plugin && !!this.cfg.enabled; },
+  async products() {
+    if (!this.available()) return [];
+    const { products } = await this.plugin.getProducts({ productIdentifiers: [this.cfg.product], productType: 'subs' });
+    // one plan: the yearly base plan
+    return (products || []).filter((x) => x.identifier === this.cfg.plan || x.planIdentifier === this.cfg.plan);
   },
-  async login() { if (await this.init() && this.userId()) await this.plugin.logIn({ appUserID: this.userId() }); },
-  async logout() { if (this.ready) await this.plugin.logOut().catch(() => {}); },
-  async packages() {
-    if (!(await this.init())) return [];
-    const { current } = await this.plugin.getOfferings();
-    return current?.availablePackages || [];
+  async verify(tokens) {
+    const d = await api('/api/app/play-verify', { tokens });
+    setAccount(d.account);
+    return d;
   },
-  // The site is told by RevenueCat (webhook); ask it again until premium shows
-  async sync() {
-    try { setAccount((await api('/api/app/store-sync', {})).account); } catch {}
-    for (let i = 0; i < 6 && !state.account?.premium; i++) {
-      await new Promise((r) => setTimeout(r, 2000));
-      await refreshMe().catch(() => {});
-    }
+  async buy(product) {
+    const tr = await this.plugin.purchaseProduct({
+      productIdentifier: this.cfg.product, planIdentifier: this.cfg.plan, offerToken: product.offerToken || undefined,
+      productType: 'subs', appAccountToken: 'rise_' + state.account.id,
+    });
+    return this.verify([tr.purchaseToken || tr.transactionId]);
   },
+  // Subscriptions Google Play knows on this phone
+  async owned() {
+    const { purchases } = await this.plugin.getPurchases({ productType: 'subs' });
+    return (purchases || []).filter((x) => x.productIdentifier === this.cfg.product && (x.purchaseState == null || String(x.purchaseState) === '1'))
+      .map((x) => x.purchaseToken || x.transactionId).filter(Boolean);
+  },
+  async restore() {
+    if (!this.available() || !state.account) return null;
+    const tokens = await this.owned();
+    return tokens.length ? this.verify(tokens) : { none: true };
+  },
+  manage() { return this.plugin.manageSubscriptions(); },
 };
 
 // ---------- Daily reminder (local notification) ----------
@@ -786,38 +793,34 @@ async function pagePremium() {
     $view.innerHTML = `${top}<div class="card">${features}<a class="btn sun full" href="${esc(sitePage('/premium/'))}" data-ext>${t('web_subscribe')} ${icon('ext', 16)}</a><p class="small muted">${t('web_subscribe_note')}</p></div>`;
     return;
   }
-  let pkgs = [];
-  try { pkgs = await iap.packages(); } catch (e) { toast(e.message); }
-  // one plan: yearly
-  pkgs = pkgs.filter((x) => x.packageType === 'ANNUAL');
-  const card = (pkg) => {
-    const yearly = pkg.packageType === 'ANNUAL';
-    const trial = pkg.product.introPrice?.price === 0;
-    return `<button class="card plan featured" data-pkg="${esc(pkg.identifier)}">
+  let products = [];
+  try { products = await iap.products(); } catch (e) { toast(e.message || t('err_generic')); }
+  const card = (pr) => `<button class="card plan featured" data-pkg="${esc(pr.identifier)}">
       <b>${t('plan_year')}</b>
-      <span class="price">${esc(pkg.product.priceString)} <small>${yearly ? t('per_year') : t('per_month')}</small></span>
-      ${trial ? `<span class="small">${t('trial')}</span>` : ''}
+      <span class="price">${esc(pr.priceString)} <small>${t('per_year')}</small></span>
     </button>`;
-  };
   $view.innerHTML = `${top}<div class="stack">
     <div class="card">${features}</div>
-    ${pkgs.length ? `<div class="plans">${pkgs.map(card).join('')}</div>` : `<p class="card muted">${t('iap_none')}</p>`}
+    ${products.length ? `<div class="plans">${products.map(card).join('')}</div>` : `<p class="card muted">${t('iap_none')}</p>`}
     <div class="center stack small">
       <button class="linkbtn" id="restore">${t('restore')}</button>
-      <p class="muted">${t('iap_legal', { store: PLATFORM === 'ios' ? 'App Store' : 'Google Play' })}</p>
+      <p class="muted">${t('iap_legal', { store: 'Google Play' })}</p>
       <p>${legalLinks()}</p>
     </div></div>`;
   $view.querySelectorAll('[data-pkg]').forEach((b) => { b.onclick = async () => {
     if (!state.account) return go('#/signup?next=premium');
+    const pr = products.find((x) => x.identifier === b.dataset.pkg);
     $view.querySelectorAll('[data-pkg]').forEach((x) => { x.disabled = true; });
     try {
-      await iap.plugin.purchasePackage({ aPackage: pkgs.find((x) => x.identifier === b.dataset.pkg) });
       toast(t('iap_wait'));
-      await iap.sync();
-      toast(state.account?.premium ? t('welcome_premium') : t('iap_pending'));
+      const d = await iap.buy(pr);
+      if (d.otherAccount) toast(t('iap_other_account'));
+      else toast(state.account?.premium ? t('welcome_premium') : t('iap_pending'));
       go(state.account?.premium ? '#/today' : '#/account');
     } catch (e) {
-      if (!e?.userCancelled && String(e?.code) !== '1') toast(e?.message || t('err_generic'));
+      const code = String(e?.code || '');
+      if (code === 'PURCHASE_PENDING') toast(t('iap_pending'));
+      else if (code !== 'USER_CANCELED' && !e?.userCancelled) toast(e?.message || t('err_generic'));
       $view.querySelectorAll('[data-pkg]').forEach((x) => { x.disabled = false; });
     }
   }; });
@@ -825,11 +828,11 @@ async function pagePremium() {
 }
 async function restorePurchases() {
   if (!state.account) return go('#/login');
+  if (!iap.available()) return toast(t('iap_none'));
   try {
-    if (!(await iap.init())) return toast(t('iap_none'));
-    await iap.plugin.restorePurchases();
-    await iap.sync();
-    toast(state.account.premium ? t('restored') : t('nothing_restored'));
+    const d = await iap.restore();
+    if (d?.otherAccount) toast(t('iap_other_account'));
+    else toast(state.account.premium ? t('restored') : t('nothing_restored'));
     render();
   } catch (e) { toast(e.message || t('err_generic')); }
 }
@@ -875,7 +878,7 @@ function pageAccount() {
 
     <form class="card form danger-zone" id="del"><h3>${t('delete_title')}</h3>
       <p class="small muted">${t('delete_text')}</p>
-      ${a.premium && a.premiumSource === 'app' ? `<p class="small error">${t('delete_store_warning', { store: PLATFORM === 'ios' ? 'App Store' : 'Google Play' })}</p>` : ''}
+      ${a.premium && a.premiumSource === 'app' ? `<p class="small error">${t('delete_store_warning', { store: 'Google Play' })}</p>` : ''}
       <label>${t('password')}<input id="delpw" type="password" required autocomplete="current-password"></label>
       <p class="error" id="derr" role="alert"></p><button class="btn danger">${t('delete_btn')}</button></form>
     <p class="small muted center">${legalLinks()}</p>
@@ -901,9 +904,7 @@ function pageAccount() {
   on('logout', async () => { await api('/api/account/logout', {}).catch(() => {}); signedOut(); go('#/'); });
   on('restore', restorePurchases);
   on('manageStore', async () => {
-    let url = null;
-    try { await iap.init(); url = (await iap.plugin.getCustomerInfo()).customerInfo?.managementURL; } catch {}
-    openLink(url || (PLATFORM === 'ios' ? 'https://apps.apple.com/account/subscriptions' : 'https://play.google.com/store/account/subscriptions'));
+    try { await iap.manage(); } catch { openLink('https://play.google.com/store/account/subscriptions?package=com.riseselfesteem'); }
   });
   const remForm = document.getElementById('rem');
   if (remForm) remForm.onsubmit = async (ev) => {
@@ -986,7 +987,8 @@ window.addEventListener('hashchange', render);
   }
   if (state.account) claimPending().catch(() => {});
   if (NATIVE) {
-    iap.init().then((ok) => { if (ok && state.account) return iap.login(); }).catch(() => {});
+    // renewals and purchases not yet checked: sent to the site at each start
+    if (state.account) iap.restore().catch(() => {});
     P.App?.addListener('resume', async () => {
       if (!state.account) return;
       try { await refreshMe(); state.dash = null; chrome(route().path); } catch {}

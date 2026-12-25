@@ -2,6 +2,7 @@
 // The test questions and result texts are not here: they come from the site (/api/app/test).
 window.I18N = {
   en: {
+    iap_other_account: 'This Google Play subscription belongs to another RISE account. Sign in with that account to use it.',
     locked_days: 'Days {a} to {b} are part of RISE Premium',
     tab_today: 'Today', tab_progress: 'Progress', tab_library: 'Library', tab_coach: 'Coach', tab_account: 'Account',
     nav_blog: 'Blog', nav_contact: 'Contact', faq_title: 'Questions', language: 'Language', back: 'Back', close: 'Close', prev: 'Previous', next: 'Next',
@@ -73,7 +74,7 @@ window.I18N = {
     iap_legal: 'Payment is charged to your {store} account. The subscription renews automatically unless you cancel at least 24 hours before the end of the period, in your {store} settings.',
     iap_wait: 'Thank you! Activating your Premium…', iap_pending: 'Your purchase is being confirmed: Premium will appear in a few minutes.',
     welcome_premium: 'Welcome to RISE Premium!', restore: 'Restore my purchases', restored: 'Your Premium is back.', nothing_restored: 'No subscription found for this account.',
-    plan_free: 'Free account', src_app: 'App Store / Google Play', src_site: 'paid on the website', src_gift: 'offered by Dr. Nassif', until: 'until {d}',
+    plan_free: 'Free account', src_app: 'Google Play', src_site: 'paid on the website', src_gift: 'offered by Dr. Nassif', until: 'until {d}',
     profile: 'My profile', subscription: 'Subscription', go_premium: 'Discover Premium',
     sub_from_web: 'This subscription is managed in your account on riseselfesteem.com.',
     reminder_title: 'Daily reminder', reminder_text: 'A notification each day to do your RISE action.', time: 'Time',
@@ -96,6 +97,7 @@ window.I18N = {
     err_store_off: 'In-app purchases are not set up yet.', err_not_found: 'This page does not exist any more.', err_not_signed_in: 'Please sign in again.',
   },
   fr: {
+    iap_other_account: 'Cet abonnement Google Play appartient à un autre compte RISE. Connectez-vous avec ce compte pour l’utiliser.',
     locked_days: 'Les jours {a} à {b} font partie de RISE Premium',
     tab_today: 'Aujourd’hui', tab_progress: 'Progrès', tab_library: 'Bibliothèque', tab_coach: 'Coach', tab_account: 'Compte',
     nav_blog: 'Blog', nav_contact: 'Contact', faq_title: 'Questions', language: 'Langue', back: 'Retour', close: 'Fermer', prev: 'Précédent', next: 'Suivant',
@@ -167,7 +169,7 @@ window.I18N = {
     iap_legal: 'Le paiement est débité sur votre compte {store}. L’abonnement se renouvelle automatiquement sauf résiliation au moins 24 heures avant la fin de la période, dans les réglages {store}.',
     iap_wait: 'Merci ! Activation de votre Premium…', iap_pending: 'Votre achat est en cours de confirmation : Premium apparaîtra dans quelques minutes.',
     welcome_premium: 'Bienvenue dans RISE Premium !', restore: 'Restaurer mes achats', restored: 'Votre Premium est de retour.', nothing_restored: 'Aucun abonnement trouvé pour ce compte.',
-    plan_free: 'Compte gratuit', src_app: 'App Store / Google Play', src_site: 'payé sur le site', src_gift: 'offert par Dr Nassif', until: 'jusqu’au {d}',
+    plan_free: 'Compte gratuit', src_app: 'Google Play', src_site: 'payé sur le site', src_gift: 'offert par Dr Nassif', until: 'jusqu’au {d}',
     profile: 'Mon profil', subscription: 'Abonnement', go_premium: 'Découvrir Premium',
     sub_from_web: 'Cet abonnement se gère dans votre compte sur riseselfesteem.com.',
     reminder_title: 'Rappel quotidien', reminder_text: 'Une notification chaque jour pour faire votre action RISE.', time: 'Heure',
@@ -190,6 +192,7 @@ window.I18N = {
     err_store_off: 'Les achats dans l’application ne sont pas encore configurés.', err_not_found: 'Cette page n’existe plus.', err_not_signed_in: 'Reconnectez-vous.',
   },
   de: {
+    iap_other_account: 'Dieses Google-Play-Abo gehört zu einem anderen RISE-Konto. Melden Sie sich mit diesem Konto an, um es zu nutzen.',
     locked_days: 'Die Tage {a} bis {b} gehören zu RISE Premium',
     tab_today: 'Heute', tab_progress: 'Fortschritt', tab_library: 'Bibliothek', tab_coach: 'Coach', tab_account: 'Konto',
     nav_blog: 'Blog', nav_contact: 'Kontakt', faq_title: 'Fragen', language: 'Sprache', back: 'Zurück', close: 'Schließen', prev: 'Zurück', next: 'Weiter',
@@ -261,7 +264,7 @@ window.I18N = {
     iap_legal: 'Die Zahlung wird Ihrem {store}-Konto belastet. Das Abo verlängert sich automatisch, wenn Sie es nicht mindestens 24 Stunden vor Ende des Zeitraums in den {store}-Einstellungen kündigen.',
     iap_wait: 'Danke! Ihr Premium wird aktiviert…', iap_pending: 'Ihr Kauf wird bestätigt: Premium erscheint in wenigen Minuten.',
     welcome_premium: 'Willkommen bei RISE Premium!', restore: 'Käufe wiederherstellen', restored: 'Ihr Premium ist wieder da.', nothing_restored: 'Für dieses Konto wurde kein Abo gefunden.',
-    plan_free: 'Kostenloses Konto', src_app: 'App Store / Google Play', src_site: 'auf der Website bezahlt', src_gift: 'geschenkt von Dr. Nassif', until: 'bis {d}',
+    plan_free: 'Kostenloses Konto', src_app: 'Google Play', src_site: 'auf der Website bezahlt', src_gift: 'geschenkt von Dr. Nassif', until: 'bis {d}',
     profile: 'Mein Profil', subscription: 'Abo', go_premium: 'Premium entdecken',
     sub_from_web: 'Dieses Abo wird in Ihrem Konto auf riseselfesteem.com verwaltet.',
     reminder_title: 'Tägliche Erinnerung', reminder_text: 'Jeden Tag eine Benachrichtigung für Ihre RISE-Aktion.', time: 'Uhrzeit',
@@ -284,6 +287,7 @@ window.I18N = {
     err_store_off: 'Käufe in der App sind noch nicht eingerichtet.', err_not_found: 'Diese Seite gibt es nicht mehr.', err_not_signed_in: 'Bitte melden Sie sich erneut an.',
   },
   es: {
+    iap_other_account: 'Esta suscripción de Google Play pertenece a otra cuenta RISE. Inicia sesión con esa cuenta para usarla.',
     locked_days: 'Los días {a} a {b} forman parte de RISE Premium',
     tab_today: 'Hoy', tab_progress: 'Progreso', tab_library: 'Biblioteca', tab_coach: 'Coach', tab_account: 'Cuenta',
     nav_blog: 'Blog', nav_contact: 'Contacto', faq_title: 'Preguntas', language: 'Idioma', back: 'Volver', close: 'Cerrar', prev: 'Anterior', next: 'Siguiente',
@@ -355,7 +359,7 @@ window.I18N = {
     iap_legal: 'El pago se carga en tu cuenta de {store}. La suscripción se renueva automáticamente salvo que la canceles al menos 24 horas antes del final del periodo, en los ajustes de {store}.',
     iap_wait: '¡Gracias! Activando tu Premium…', iap_pending: 'Tu compra se está confirmando: Premium aparecerá en unos minutos.',
     welcome_premium: '¡Bienvenido a RISE Premium!', restore: 'Restaurar mis compras', restored: 'Tu Premium ha vuelto.', nothing_restored: 'No se ha encontrado ninguna suscripción para esta cuenta.',
-    plan_free: 'Cuenta gratuita', src_app: 'App Store / Google Play', src_site: 'pagado en el sitio web', src_gift: 'regalo del Dr. Nassif', until: 'hasta el {d}',
+    plan_free: 'Cuenta gratuita', src_app: 'Google Play', src_site: 'pagado en el sitio web', src_gift: 'regalo del Dr. Nassif', until: 'hasta el {d}',
     profile: 'Mi perfil', subscription: 'Suscripción', go_premium: 'Descubrir Premium',
     sub_from_web: 'Esta suscripción se gestiona en tu cuenta de riseselfesteem.com.',
     reminder_title: 'Recordatorio diario', reminder_text: 'Una notificación cada día para hacer tu acción RISE.', time: 'Hora',
@@ -378,6 +382,7 @@ window.I18N = {
     err_store_off: 'Las compras en la aplicación todavía no están configuradas.', err_not_found: 'Esta página ya no existe.', err_not_signed_in: 'Vuelve a iniciar sesión.',
   },
   it: {
+    iap_other_account: 'Questo abbonamento Google Play appartiene a un altro account RISE. Accedi con quell’account per usarlo.',
     locked_days: 'I giorni da {a} a {b} fanno parte di RISE Premium',
     tab_today: 'Oggi', tab_progress: 'Progressi', tab_library: 'Biblioteca', tab_coach: 'Coach', tab_account: 'Account',
     nav_blog: 'Blog', nav_contact: 'Contatti', faq_title: 'Domande', language: 'Lingua', back: 'Indietro', close: 'Chiudi', prev: 'Precedente', next: 'Avanti',
@@ -449,7 +454,7 @@ window.I18N = {
     iap_legal: 'Il pagamento viene addebitato sul tuo account {store}. L’abbonamento si rinnova automaticamente se non lo disdici almeno 24 ore prima della fine del periodo, nelle impostazioni di {store}.',
     iap_wait: 'Grazie! Attivazione del tuo Premium…', iap_pending: 'Il tuo acquisto è in fase di conferma: Premium apparirà tra pochi minuti.',
     welcome_premium: 'Benvenuto in RISE Premium!', restore: 'Ripristina i miei acquisti', restored: 'Il tuo Premium è tornato.', nothing_restored: 'Nessun abbonamento trovato per questo account.',
-    plan_free: 'Account gratuito', src_app: 'App Store / Google Play', src_site: 'pagato sul sito', src_gift: 'regalato dal Dr. Nassif', until: 'fino al {d}',
+    plan_free: 'Account gratuito', src_app: 'Google Play', src_site: 'pagato sul sito', src_gift: 'regalato dal Dr. Nassif', until: 'fino al {d}',
     profile: 'Il mio profilo', subscription: 'Abbonamento', go_premium: 'Scopri Premium',
     sub_from_web: 'Questo abbonamento si gestisce nel tuo account su riseselfesteem.com.',
     reminder_title: 'Promemoria quotidiano', reminder_text: 'Una notifica ogni giorno per fare la tua azione RISE.', time: 'Ora',

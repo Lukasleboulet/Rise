@@ -11,7 +11,7 @@ Un compte créé sur le site marche dans l'appli, et inversement : mêmes **rés
 | Le test (40 questions, score sur 200, interprétation, centile) | `/test/api/init` et `/submit`, le même que sur le site, puis ajouté au compte |
 | Rapport détaillé et messages avec Dr Nassif (Premium) | `/api/premium/…` |
 | Humeur, journal, programme de 30 jours, audios, livre, blog | `/api/app/…` |
-| Achats App Store / Google Play (abonnement annuel) | RevenueCat prévient le site (`/api/app/revenuecat`), qui ouvre le Premium du compte |
+| Achats Google Play (abonnement annuel) | l'appli envoie l'achat au site (`/api/app/play-verify`), qui le vérifie auprès de Google et ouvre le Premium du compte ; Google prévient le site des renouvellements (`/api/app/play-notify`) |
 
 Dr Nassif gère tout depuis le **tableau de bord du site** (`riseselfesteem.com/stats/results/`) : messages, Premium offert, prix du site, **Contents** (articles, séances audio, chapitres du livre) et réglages des achats dans l'appli.
 
@@ -38,7 +38,7 @@ Dans le navigateur, l'abonnement renvoie vers la page Premium du site. Les achat
 | `public/i18n.js` | Les textes de l'appli dans les 5 langues (les questions du test viennent du site) |
 | `public/style.css`, `public/fonts/`, `public/img/` | Le design, repris du nouveau site |
 | `public/config.js` | Adresse du site (`https://riseselfesteem.com`) et liens des stores |
-| `mobile/native-entry.js` | Plugins natifs (achats RevenueCat, notifications, navigateur), empaquetés dans `public/native.js` par `npm run build:native` |
+| `mobile/native-entry.js` | Plugins natifs (achats Google Play, notifications, navigateur), empaquetés dans `public/native.js` par `npm run build:native` |
 | `android/`, `ios/`, `capacitor.config.json` | Projets des applications (identifiant `com.riseselfesteem`) |
 | `dev.js`, `LANCER.bat` | Aperçu dans le navigateur |
 | `docs/brouillons-legaux/` | Brouillons de politique de confidentialité et de conditions d'utilisation (RGPD), à compléter et à mettre sur le site |

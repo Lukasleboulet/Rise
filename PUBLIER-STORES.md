@@ -7,7 +7,7 @@ RISE existe déjà sur Google Play (`com.riseselfesteem`, **version 32 (32.0)** 
 - **Android** : `versionCode 33`, `versionName "33.0"` (dans `android/app/build.gradle`). La mise à jour doit être signée avec la **clé d'importation** actuelle (ou une clé réinitialisée dans Play Console, menu *Intégrité de l'application*).
 - **iOS** : vérifiez dans App Store Connect l'identifiant de bundle et le numéro de version de l'app actuelle ; dans Xcode, mettez un identifiant identique et une version plus grande.
 - **Anciens comptes** : la version 32 utilisait `api.riseselfesteem.com`, qui ne répond plus. Ses comptes ne sont pas repris : les utilisateurs créent un compte RISE (ou utilisent celui du site).
-- **Anciens abonnés** : s'il y avait des abonnements dans la version 32, réutilisez **les mêmes identifiants de produits** (étape 2). « Restaurer mes achats » leur rendra le Premium, une fois connectés à leur compte RISE.
+- **Anciens abonnés** : s'il y avait des abonnements dans la version 32, signalez-le : leur identifiant devra être ajouté au site pour que « Restaurer mes achats » leur rende le Premium.
 
 ## 0. Ce qu'il faut
 | Besoin | Pourquoi | Coût |
@@ -17,7 +17,7 @@ RISE existe déjà sur Google Play (`com.riseselfesteem`, **version 32 (32.0)** 
 | Compte **Apple Developer** (celui de RISE) | publier sur iPhone | 99 $/an |
 | Un **Mac avec Xcode** | Apple n'accepte que des apps compilées avec Xcode. Sans Mac : Codemagic (offre gratuite) ou un Mac loué | |
 | **Android Studio** | compiler l'appli Android | gratuit |
-| Compte **RevenueCat** | gère les achats Apple et Google et prévient le site | gratuit jusqu'à 2 500 $ de revenus par mois |
+| Un projet **Google Cloud** (gratuit) | le site y vérifie les achats Google Play | gratuit |
 
 > **Pas de Stripe dans l'appli** : Apple (règle 3.1.1) et Google imposent leur paiement pour un abonnement numérique, et interdisent les liens vers un paiement ailleurs. L'appli n'a donc aucun lien vers la page Premium du site. Commission : 15 % la première année avec le programme *Small Business* d'Apple et chez Google, puis 15 % sur les abonnements de plus d'un an.
 
@@ -30,14 +30,30 @@ RISE Premium n'a **qu'une formule : l'abonnement annuel** (79 € par an sur le 
 
 > Gardez le mot `annual` dans l'identifiant annuel : le site s'en sert pour reconnaître la formule annuelle.
 
-## 2. Configurer RevenueCat
-1. Créez un projet, puis une app **App Store** (avec la clé *In-App Purchase* d'App Store Connect) et une app **Play Store** (avec le compte de service Google, voir l'aide de RevenueCat).
-2. *Entitlements* : créez `premium` et attachez-y les 2 produits (un par store).
-3. *Offerings* : l'offering `default` contient un package **Annual**.
-4. Dans le **tableau de bord du site** (`riseselfesteem.com/stats/results/`, onglet **Premium > In-app purchases**) : collez la clé publique App Store (`appl_…`), la clé publique Google Play (`goog_…`) et la clé secrète (`sk_…`, *API keys > Secret API key*), puis enregistrez.
-5. Dans RevenueCat, *Integrations > Webhooks* : l'adresse `https://riseselfesteem.com/api/app/revenuecat` et, dans *Authorization header value*, la valeur affichée dans l'onglet Premium (elle commence par `Bearer`).
+## 2. Brancher les paiements Google Play
+L'appli achète avec Google Play Billing, sans service intermédiaire. Le site vérifie chaque achat directement auprès de Google : il lui faut une clé d'accès (un « compte de service ») et les notifications de Google (renouvellements, résiliations, remboursements).
 
-Les clés se changent dans le tableau de bord : pas besoin de recompiler l'appli.
+**A. Google Cloud** (https://console.cloud.google.com, avec le compte Google qui possède le compte développeur Play) :
+1. Créez un projet, par exemple « RISE ».
+2. *API et services > Bibliothèque* : activez **Google Play Android Developer API**.
+3. *IAM et administration > Comptes de service > Créer un compte de service* : nom « rise-play ». Aucun rôle n'est nécessaire.
+4. Ouvrez ce compte de service > *Clés > Ajouter une clé > Créer une clé > JSON*. Un fichier `.json` se télécharge : **il est secret**, ne le partagez pas.
+
+**B. Google Play Console** :
+5. *Utilisateurs et autorisations > Inviter des utilisateurs* : l'e-mail du compte de service (il finit par `.iam.gserviceaccount.com`). Pour l'appli RISE, cochez **Afficher les informations financières** et **Gérer les commandes et les abonnements**. Google peut mettre jusqu'à 24 heures à l'activer.
+
+**C. Tableau de bord du site** (`riseselfesteem.com/stats/results/` > **Premium** > *In-app purchases (Google Play)*) :
+6. Ouvrez le fichier `.json` avec le Bloc-notes, copiez tout, collez-le dans le champ, puis **Save**. L'adresse des notifications s'affiche.
+
+**D. Notifications en temps réel** (sans elles, un renouvellement n'est vu qu'à la prochaine ouverture de l'appli) :
+7. Google Cloud > *Pub/Sub > Sujets > Créer un sujet* : `play-rise`.
+8. Dans ce sujet > *Autorisations > Ajouter un compte principal* : `google-play-developer-notifications@system.gserviceaccount.com`, rôle **Diffuseur Pub/Sub**.
+9. Dans ce sujet > *Créer un abonnement* : type de distribution **Push**, point de terminaison = l'adresse affichée dans le tableau de bord (`https://riseselfesteem.com/api/app/play-notify?key=…`).
+10. Play Console > *Monétiser avec Play > Configuration de la monétisation > Notifications en temps réel pour les développeurs* : nom du sujet `projects/<id du projet>/topics/play-rise`, puis **Envoyer une notification de test**.
+
+**E. Le produit** : un abonnement `rise_premium_annual`, forfait de base `annual` (1 an). Le prix se règle dans Play Console.
+
+**F. Essayer** : Play Console > *Paramètres > Test de licences* : ajoutez votre adresse Gmail. Depuis la version en test interne, vous pourrez acheter sans être débité.
 
 ## 3. Préparer les projets natifs
 Dans le dossier `Rise` :
@@ -55,6 +71,8 @@ Relancez `npm run cap:sync` **après chaque modification** de `public/`.
 5. Pour chaque nouvelle version, augmentez `versionCode` et `versionName`.
 
 ## 5. iOS (App Store), sur un Mac
+> Les achats sur iPhone ne sont pas encore branchés : il faudra ajouter au site la vérification des achats Apple (App Store Server API) avant de publier la version iPhone.
+
 1. `npm run ios` ouvre le projet dans Xcode.
 2. *Signing & Capabilities* : l'équipe Apple de RISE, puis **+ Capability > In-App Purchase**.
 3. Réglez *Version* et *Build*, puis *Product > Archive > Distribute App > App Store Connect*.
