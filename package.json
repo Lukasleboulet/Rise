@@ -1,6 +1,6 @@
 {
   "name": "rise-self-esteem",
-  "version": "33.0.0",
+  "version": "34.0.0",
   "private": true,
   "description": "RISE Self-Esteem : application iOS / Android reliée à riseselfesteem.com",
   "scripts": {
