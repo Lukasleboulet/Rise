@@ -256,6 +256,12 @@ const reminders = {
   },
 };
 
+// ---------- Content counts ----------
+// How many audios, chapters and posts exist (from /api/app/config, refreshed when the app comes back).
+// Empty kinds are hidden and not announced; they come back by themselves once added in the dashboard.
+const count = (k) => state.content?.[k] ?? 0;
+const libraryEmpty = () => !!state.content && !count('audios') && !count('chapters') && !count('posts');
+
 // ---------- Layout ----------
 const TABS = [['/today', 'home', 'tab_today'], ['/progress', 'chart', 'tab_progress'], ['/library', 'book', 'tab_library'], ['/coach', 'chat', 'tab_coach'], ['/account', 'user', 'tab_account']];
 const TAB_OF = { '/program': '/today', '/journal': '/progress', '/report': '/progress', '/audio': '/library', '/book': '/library', '/read': '/library', '/blog': '/library', '/post': '/library', '/premium': '/account', '/contact': '/account', '/faq': '/account' };
@@ -272,7 +278,7 @@ function chrome(path) {
   const cur = TAB_OF[path] || path;
   tabs.hidden = false;
   document.body.classList.add('with-tabs');
-  tabs.innerHTML = TABS.map(([h, ic, k]) => `<a href="#${h}" class="${cur === h ? 'on' : ''}"${cur === h ? ' aria-current="page"' : ''}>${icon(ic, 22)}<span>${t(k)}</span>${h === '/coach' && state.unread ? `<i class="dot">${state.unread}</i>` : ''}</a>`).join('');
+  tabs.innerHTML = TABS.filter(([h]) => h !== '/library' || !libraryEmpty()).map(([h, ic, k]) => `<a href="#${h}" class="${cur === h ? 'on' : ''}"${cur === h ? ' aria-current="page"' : ''}>${icon(ic, 22)}<span>${t(k)}</span>${h === '/coach' && state.unread ? `<i class="dot">${state.unread}</i>` : ''}</a>`).join('');
 }
 function langMenu() {
   const old = document.querySelector('.sheet');
@@ -311,9 +317,11 @@ function pageWelcome() {
   <section class="welcome-more">
     <div class="feature">${icon('target', 22)}<div><b>${t('f_test')}</b><p>${t('f_test_d')}</p></div></div>
     <div class="feature">${icon('sun', 22)}<div><b>${t('f_action')}</b><p>${t('f_action_d')}</p></div></div>
-    <div class="feature">${icon('headphones', 22)}<div><b>${t('f_audio')}</b><p>${t('f_audio_d')}</p></div></div>
+    ${count('audios') && count('chapters') ? `<div class="feature">${icon('headphones', 22)}<div><b>${t('f_audio')}</b><p>${t('f_audio_d')}</p></div></div>`
+      : count('audios') ? `<div class="feature">${icon('headphones', 22)}<div><b>${t('f_audio_only')}</b><p>${t('f_audio_only_d')}</p></div></div>`
+      : count('chapters') ? `<div class="feature">${icon('book', 22)}<div><b>${t('f_book_only')}</b><p>${t('f_book_only_d')}</p></div></div>` : ''}
     <div class="feature">${icon('chat', 22)}<div><b>${t('f_chat')}</b><p>${t('f_chat_d')}</p></div></div>
-    <p class="small center links"><a href="#/blog">${t('nav_blog')}</a> · <a href="#/faq">${t('faq_title')}</a> · <a href="#/contact">${t('nav_contact')}</a></p>
+    <p class="small center links">${count('posts') ? `<a href="#/blog">${t('nav_blog')}</a> · ` : ''}<a href="#/faq">${t('faq_title')}</a> · <a href="#/contact">${t('nav_contact')}</a></p>
     <p class="small center links">${legalLinks()}</p>
   </section>`;
 }
@@ -687,11 +695,17 @@ async function pageJournal() {
 async function pageLibrary() {
   loading();
   const [au, ch, po] = await Promise.all([api(`/api/app/audios?lang=${state.lang}`), api(`/api/app/chapters?lang=${state.lang}`), api(`/api/app/posts?lang=${state.lang}`)].map((p) => p.catch(() => null)));
+  if (au && ch && po) {  // the lists are the truth: update the counts (and the tab bar) at once
+    state.content = { audios: au.audios.length, chapters: ch.chapters.length, posts: po.posts.length };
+    chrome('/library');
+  }
   const card = (href, ic, title, sub) => `<a class="card link-card" href="${href}">${icon(ic, 24)}<span><b>${title}</b><span>${sub}</span></span>${icon('arrow', 18)}</a>`;
-  $view.innerHTML = `${head(t('tab_library'), t('library_sub'), state.account ? '' : '#/')}<div class="stack">
-    ${card('#/audio', 'headphones', t('audio_title'), t('count_items', { n: au?.audios.length ?? 0 }))}
-    ${card('#/book', 'book', t('book_title'), t('count_chapters', { n: ch?.chapters.length ?? 0 }))}
-    ${card('#/blog', 'news', t('nav_blog'), t('count_posts', { n: po?.posts.length ?? 0 }))}
+  const all = count('audios') && count('chapters') && count('posts');
+  $view.innerHTML = `${head(t('tab_library'), all ? t('library_sub') : libraryEmpty() ? '' : t('library_sub_some'), state.account ? '' : '#/')}<div class="stack">
+    ${count('audios') ? card('#/audio', 'headphones', t('audio_title'), t('count_items', { n: count('audios') })) : ''}
+    ${count('chapters') ? card('#/book', 'book', t('book_title'), t('count_chapters', { n: count('chapters') })) : ''}
+    ${count('posts') ? card('#/blog', 'news', t('nav_blog'), t('count_posts', { n: count('posts') })) : ''}
+    ${libraryEmpty() ? empty('book', t('library_empty')) : ''}
     <div class="coach-card card"><img src="img/coach.webp" alt="" width="1124" height="864" loading="lazy"><div><b>Dr. Samir Nassif, Ph.D. PCC</b><p class="small">${t('coach_bio')}</p></div></div>
   </div>`;
 }
@@ -882,7 +896,11 @@ function pageAccount() {
 
     <div class="card links-card">
       <a href="#/faq">${icon('help', 18)} ${t('faq_title')}</a><a href="#/contact">${icon('mail', 18)} ${t('nav_contact')}</a>
-      <a href="#/blog">${icon('news', 18)} ${t('nav_blog')}</a></div>
+      ${count('posts') ? `<a href="#/blog">${icon('news', 18)} ${t('nav_blog')}</a>` : ''}</div>
+    ${a.consent ? `<div class="card"><h3>${icon('check', 18)} ${t('consent_title')}</h3>
+      <p class="small muted">${t('consent_given')} <a href="${esc(sitePage('/privacy-policy/'))}" data-ext>${t('privacy')}</a></p>
+      <p class="small muted">${t('consent_withdraw_text')}</p>
+      <button class="btn ghost small" id="consentOff">${t('consent_withdraw')}</button></div>` : ''}
     <button class="btn ghost full" id="logout">${t('logout')}</button>
 
     <form class="card form danger-zone" id="del"><h3>${t('delete_title')}</h3>
@@ -910,6 +928,13 @@ function pageAccount() {
     try { await api('/api/account/me', { password: document.getElementById('pw0').value, newPassword: document.getElementById('pw1').value }); ev.target.reset(); err.textContent = ''; toast(t('password_changed')); }
     catch (e) { err.textContent = e.message; }
   };
+  on('consentOff', async () => {
+    const b = document.getElementById('consentOff');
+    if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = t('consent_withdraw_confirm'); return; }
+    b.disabled = true;
+    try { setAccount((await api('/api/account/me', { consent: false })).account); state.dash = null; toast(t('consent_withdrawn')); render(); }
+    catch (e) { toast(e.message); b.disabled = false; }
+  });
   on('logout', async () => { await api('/api/account/logout', {}).catch(() => {}); signedOut(); go('#/'); });
   on('restore', restorePurchases);
   on('manageStore', async () => {
@@ -982,7 +1007,20 @@ async function render() {
 }
 async function loadConfig() {
   state.config = await api(`/api/app/config?lang=${state.lang}`);
+  if (state.config.content) state.content = state.config.content;
 }
+// Content added in the dashboard shows up without a new version: counts are read again when the app comes back
+let configAt = Date.now();
+async function refreshContent() {
+  if (Date.now() - configAt < 30e3) return;
+  configAt = Date.now();
+  const before = JSON.stringify(state.content);
+  try { await loadConfig(); } catch { return; }
+  if (JSON.stringify(state.content) === before) return;
+  const p = route().path;
+  if (['/', '/library', '/account'].includes(p)) render(); else chrome(p);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshContent(); });
 
 window.addEventListener('hashchange', render);
 (async () => {
@@ -1001,6 +1039,7 @@ window.addEventListener('hashchange', render);
     P.App?.addListener('resume', async () => {
       if (!state.account) return;
       try { await refreshMe(); state.dash = null; chrome(route().path); } catch {}
+      configAt = 0; refreshContent();
     });
     P.App?.addListener('backButton', () => { if (history.length > 1 && route().path !== '/' && route().path !== '/today') history.back(); else P.App.exitApp?.(); });
   }
