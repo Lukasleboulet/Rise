@@ -4,7 +4,7 @@ L'appli est le dossier `public/`, emballé par **Capacitor** dans un projet Andr
 
 ## À lire d'abord : c'est une mise à jour
 RISE existe déjà sur Google Play (`com.riseselfesteem`, **version 32 (32.0)** publiée le 23 janvier 2026) et sur l'App Store (id 6752311308). Cette version est une **nouvelle application** publiée comme mise à jour, pas le code de la version 32 :
-- **Android** : `versionCode 34`, `versionName "34.0"` (la 33, avec RevenueCat, a servi en test interne) (dans `android/app/build.gradle`). La mise à jour doit être signée avec la **clé d'importation** actuelle (ou une clé réinitialisée dans Play Console, menu *Intégrité de l'application*).
+- **Android** : `versionCode 35`, `versionName "35.0"` (la 33, avec RevenueCat, et la 34 ont servi en test interne) (dans `android/app/build.gradle`). La mise à jour doit être signée avec la **clé d'importation** actuelle (ou une clé réinitialisée dans Play Console, menu *Intégrité de l'application*).
 - **iOS** : vérifiez dans App Store Connect l'identifiant de bundle et le numéro de version de l'app actuelle ; dans Xcode, mettez un identifiant identique et une version plus grande.
 - **Anciens comptes** : la version 32 utilisait `api.riseselfesteem.com`, qui ne répond plus. Ses comptes ne sont pas repris : les utilisateurs créent un compte RISE (ou utilisent celui du site).
 - **Anciens abonnés** : s'il y avait des abonnements dans la version 32, signalez-le : leur identifiant devra être ajouté au site pour que « Restaurer mes achats » leur rende le Premium.
