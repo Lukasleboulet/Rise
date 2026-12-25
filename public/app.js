@@ -329,7 +329,8 @@ function pageAuth(mode, params) {
     ${signup ? `<label>${t('first_name')}<input id="name" autocomplete="given-name" maxlength="100"></label>` : ''}
     <label>${t('email')}<input id="email" type="email" autocomplete="email" inputmode="email" required></label>
     ${forgot ? '' : `<label>${t('password')}<input id="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" minlength="8" required>${signup ? `<span class="hint">${t('password_hint')}</span>` : ''}</label>`}
-    ${signup ? `<p class="small muted">${t('signup_legal', { links: legalLinks() })}</p>` : ''}
+    ${signup ? `<label class="check"><input type="checkbox" id="consent"> <span>${t('consent_text')} <a href="${esc(sitePage('/privacy-policy/'))}" data-ext>${t('privacy')}</a></span></label>
+    <p class="small muted">${t('signup_legal', { links: legalLinks() })}</p>` : ''}
     <p class="error" id="err" role="alert"></p>
     <button class="btn sun full">${forgot ? t('forgot_btn') : signup ? t('signup_btn') : t('login_btn')}</button>
     ${signup ? `<p class="small center">${t('have_account')} <a href="#/login">${t('login_link')}</a></p>`
@@ -344,6 +345,7 @@ function pageAuth(mode, params) {
     err.textContent = '';
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v('email'))) { err.textContent = t('err_invalid_email'); return; }
     if (!forgot && (document.getElementById('password').value.length < 8)) { err.textContent = t('err_weak_password'); return; }
+    if (signup && !document.getElementById('consent').checked) { err.textContent = t('err_consent_required'); return; }
     btn.disabled = true;
     try {
       if (forgot) {
@@ -353,6 +355,7 @@ function pageAuth(mode, params) {
       }
       const data = await api(signup ? '/api/account/register' : '/api/account/login', {
         name: v('name'), email: v('email'), password: document.getElementById('password').value, lang: state.lang, client: PLATFORM,
+        consent: signup ? true : undefined,
       });
       signedIn(data);
       await claimPending();
@@ -568,6 +571,7 @@ async function pageToday() {
   const tx = last ? await testTexts().catch(() => null) : null;
   $view.innerHTML = `<div class="stack">
     <header class="hello"><h1>${esc(a.name ? t('hello', { name: a.name }) : t('hello_anon'))}</h1>${a.premium ? `<span class="pill sun">${icon('star', 14)} Premium</span>` : ''}</header>
+    ${a.consent ? '' : `<div class="card consent-card"><h3>${t('consent_title')}</h3><p class="small">${t('consent_text')} <a href="${esc(sitePage('/privacy-policy/'))}" data-ext>${t('privacy')}</a></p><button class="btn sun small" id="consentOk">${t('consent_ok')}</button></div>`}
     <div class="card affirmation"><span class="eyebrow">${t('affirmation')}</span><p>${esc(d.affirmation)}</p></div>
     ${next ? `<div class="card action-card"><p class="eyebrow">${t('action_of_day', { n: next.day })}</p>${next.locked
       ? `<p>${t('unlock_program')}</p><a class="btn small" href="#/premium">${t('see_premium')}</a>`
@@ -584,6 +588,11 @@ async function pageToday() {
     try { await api('/api/app/mood', { score: Number(b.dataset.s) }); toast(t('mood_saved')); await dashboard(true); render(); } catch (e) { toast(e.message); }
   }; });
   bindJournal($view);
+  const ok = document.getElementById('consentOk');
+  if (ok) ok.onclick = async () => {
+    ok.disabled = true;
+    try { setAccount((await api('/api/account/me', { consent: true })).account); render(); } catch (e) { toast(e.message); ok.disabled = false; }
+  };
   const btn = document.getElementById('doneDay');
   if (btn) btn.onclick = async () => {
     btn.disabled = true;

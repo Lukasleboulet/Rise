@@ -342,3 +342,9 @@ textarea { resize: vertical; line-height: 1.5; }
   .lk { flex-direction: column; justify-content: center; gap: 8px; min-height: 110px; padding: 12px 8px; text-align: center; font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Agreement (sign-up box, card for older accounts) */
+.form label.check { flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 500; font-size: 14px; line-height: 1.5; }
+.form label.check input { margin-top: 2px; }
+.consent-card { border: 2px solid var(--sun) !important; }
+.consent-card p { color: var(--ink-2); }

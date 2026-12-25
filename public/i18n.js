@@ -2,6 +2,10 @@
 // The test questions and result texts are not here: they come from the site (/api/app/test).
 window.I18N = {
   en: {
+    consent_title: 'Your agreement',
+    consent_ok: 'I agree',
+    consent_text: 'I agree that RISE uses my mood, my journal and my test results for my follow-up, as explained in the privacy policy. I am 13 or older, with a parent\'s agreement if the law of my country requires it.',
+    err_consent_required: 'Please tick the box to give your agreement first.',
     iap_other_account: 'This Google Play subscription belongs to another RISE account. Sign in with that account to use it.',
     locked_days: 'Days {a} to {b} are part of RISE Premium',
     tab_today: 'Today', tab_progress: 'Progress', tab_library: 'Library', tab_coach: 'Coach', tab_account: 'Account',
@@ -97,6 +101,10 @@ window.I18N = {
     err_store_off: 'In-app purchases are not set up yet.', err_not_found: 'This page does not exist any more.', err_not_signed_in: 'Please sign in again.',
   },
   fr: {
+    consent_title: 'Votre accord',
+    consent_ok: 'J\'accepte',
+    consent_text: 'J\'accepte que RISE utilise mon humeur, mon journal et mes résultats au test pour mon suivi, comme expliqué dans la politique de confidentialité. J\'ai au moins 13 ans, avec l\'accord d\'un parent si la loi de mon pays l\'exige.',
+    err_consent_required: 'Cochez d\'abord la case pour donner votre accord.',
     iap_other_account: 'Cet abonnement Google Play appartient à un autre compte RISE. Connectez-vous avec ce compte pour l’utiliser.',
     locked_days: 'Les jours {a} à {b} font partie de RISE Premium',
     tab_today: 'Aujourd’hui', tab_progress: 'Progrès', tab_library: 'Bibliothèque', tab_coach: 'Coach', tab_account: 'Compte',
@@ -192,6 +200,10 @@ window.I18N = {
     err_store_off: 'Les achats dans l’application ne sont pas encore configurés.', err_not_found: 'Cette page n’existe plus.', err_not_signed_in: 'Reconnectez-vous.',
   },
   de: {
+    consent_title: 'Ihr Einverständnis',
+    consent_ok: 'Ich bin einverstanden',
+    consent_text: 'Ich bin einverstanden, dass RISE meine Stimmung, mein Tagebuch und meine Testergebnisse für meine Begleitung nutzt, wie in der Datenschutzerklärung beschrieben. Ich bin mindestens 13 Jahre alt, mit dem Einverständnis eines Elternteils, wenn das Gesetz meines Landes es verlangt.',
+    err_consent_required: 'Bitte setzen Sie zuerst das Häkchen, um zuzustimmen.',
     iap_other_account: 'Dieses Google-Play-Abo gehört zu einem anderen RISE-Konto. Melden Sie sich mit diesem Konto an, um es zu nutzen.',
     locked_days: 'Die Tage {a} bis {b} gehören zu RISE Premium',
     tab_today: 'Heute', tab_progress: 'Fortschritt', tab_library: 'Bibliothek', tab_coach: 'Coach', tab_account: 'Konto',
@@ -287,6 +299,10 @@ window.I18N = {
     err_store_off: 'Käufe in der App sind noch nicht eingerichtet.', err_not_found: 'Diese Seite gibt es nicht mehr.', err_not_signed_in: 'Bitte melden Sie sich erneut an.',
   },
   es: {
+    consent_title: 'Tu consentimiento',
+    consent_ok: 'Acepto',
+    consent_text: 'Acepto que RISE utilice mi estado de ánimo, mi diario y mis resultados del test para mi seguimiento, como se explica en la política de privacidad. Tengo al menos 13 años, con el permiso de un padre o una madre si la ley de mi país lo exige.',
+    err_consent_required: 'Primero marca la casilla para dar tu consentimiento.',
     iap_other_account: 'Esta suscripción de Google Play pertenece a otra cuenta RISE. Inicia sesión con esa cuenta para usarla.',
     locked_days: 'Los días {a} a {b} forman parte de RISE Premium',
     tab_today: 'Hoy', tab_progress: 'Progreso', tab_library: 'Biblioteca', tab_coach: 'Coach', tab_account: 'Cuenta',
@@ -382,6 +398,10 @@ window.I18N = {
     err_store_off: 'Las compras en la aplicación todavía no están configuradas.', err_not_found: 'Esta página ya no existe.', err_not_signed_in: 'Vuelve a iniciar sesión.',
   },
   it: {
+    consent_title: 'Il tuo consenso',
+    consent_ok: 'Accetto',
+    consent_text: 'Accetto che RISE utilizzi il mio umore, il mio diario e i miei risultati del test per il mio percorso, come spiegato nell\'informativa sulla privacy. Ho almeno 13 anni, con il consenso di un genitore se la legge del mio paese lo richiede.',
+    err_consent_required: 'Spunta prima la casella per dare il tuo consenso.',
     iap_other_account: 'Questo abbonamento Google Play appartiene a un altro account RISE. Accedi con quell’account per usarlo.',
     locked_days: 'I giorni da {a} a {b} fanno parte di RISE Premium',
     tab_today: 'Oggi', tab_progress: 'Progressi', tab_library: 'Biblioteca', tab_coach: 'Coach', tab_account: 'Account',
